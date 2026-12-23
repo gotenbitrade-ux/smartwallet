@@ -1,0 +1,11 @@
+{
+  "name": "smartwallet",
+  "version": "0.1.0",
+  "description": "Satu indikator: berapa smart wallet yang masuk ke satu koin meme. Juri tunggal: Claude Haiku.",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --no-warnings src/start.js",
+    "test": "node --no-warnings --test test/*.test.js"
+  }
+}

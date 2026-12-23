@@ -1,0 +1,75 @@
+import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { timingSafeEqual } from 'node:crypto';
+import { parse } from './db.js';
+
+const PAGES = new Set(['/', '/wallet', '/jurnal', '/belajar', '/paper']);
+
+export function createWeb(app) {
+  const { cfg, db, wallets, signals, paper, rpc, haiku } = app;
+  const html = readFileSync(new URL('../public/index.html', import.meta.url));
+  let fails = [];
+
+  const lastOf = db.prepare('SELECT action, label, reason, at, voices FROM journal WHERE mint = ? ORDER BY id DESC LIMIT 1');
+  const slim = (v) => ({ name: v.name, wallet: v.wallet, status: v.status, at: v.at, usd: v.usd, soldPct: v.soldPct, skip: v.skip });
+  const views = {
+    koin: () => ({ windowMs: cfg.signal.windowMs, coins: signals.board().slice(0, 80).map((c) => ({
+      mint: c.mint, symbol: c.symbol, name: c.name, mcap: c.mcap, image: c.snap?.imageUrl || '', url: c.snap?.pairUrl || '', n: c.voices.n, cap: c.cap, blocked: c.blocked, voices: c.voices.list.map(slim), haiku: lastOf.get(c.mint) || null })) }),
+    wallet: () => ({ core: cfg.core, wallets: db.prepare("SELECT address, name, status, why, report, last_trade_at, last_poll, error FROM wallets WHERE removed = 0 ORDER BY status = 'inti' DESC, status = 'ramai', last_trade_at DESC").all().map((w) => ({ ...w, report: parse(w.report) })) }),
+    jurnal: () => ({ rows: db.prepare('SELECT id, mint, symbol, name, at, voices, action, label, reason, flags, invalid, p0, mcap, peak, outcome FROM journal ORDER BY id DESC LIMIT 200').all().map((j) => ({ ...j, flags: parse(j.flags, []) })) }),
+    belajar: () => ({ stats: haiku.stats(), usage: haiku.usage(), model: cfg.haiku.model, cfg: { minSamples: cfg.haiku.minSamples, trial: cfg.haiku.lessonTrial, evalAt: cfg.haiku.evalAt },
+      lessons: db.prepare("SELECT * FROM lessons ORDER BY status = 'dibuang', id DESC").all(), reports: db.prepare('SELECT day, summary FROM reports ORDER BY day DESC LIMIT 14').all() }),
+    paper: () => ({ ...paper.view(), rules: cfg.paper }),
+  };
+  const status = () => ({
+    haiku: !haiku.enabled ? 'mati' : haiku.over() ? 'batas' : 'aktif', rpc: rpc.stats(), trial: wallets.trial(), trialUntil: cfg.core.trialUntil, core: wallets.coreCount(),
+    wallets: db.prepare('SELECT COUNT(*) n FROM wallets WHERE removed = 0').get().n, checked: db.prepare('SELECT COUNT(*) n FROM wallets WHERE removed = 0 AND last_poll > 0').get().n,
+    lastPoll: db.prepare('SELECT MAX(last_poll) t FROM wallets').get().t || 0, canEdit: !!cfg.adminPin,
+  });
+
+  function pinOk(pin) {
+    const now = Date.now();
+    fails = fails.filter((t) => now - t < 10 * 60e3);
+    if (!cfg.adminPin || fails.length >= 10) return false; // 10 kali salah = terkunci 10 menit
+    const a = Buffer.from(String(pin || '')), b = Buffer.from(cfg.adminPin);
+    const ok = a.length === b.length && timingSafeEqual(a, b);
+    if (!ok) fails.push(now);
+    return ok;
+  }
+  const send = (res, code, body, type = 'application/json; charset=utf-8', extra = {}) => {
+    res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...extra });
+    res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+  };
+  async function readBody(req) {
+    let s = '';
+    for await (const c of req) { s += c; if (s.length > 1e4) throw new Error('terlalu besar'); }
+    return JSON.parse(s || '{}');
+  }
+
+  return createServer(async (req, res) => {
+    try {
+      const { pathname } = new URL(req.url, 'http://x');
+      if (req.method === 'GET') {
+        if (PAGES.has(pathname)) return send(res, 200, html, 'text/html; charset=utf-8');
+        if (pathname === '/sehat') return send(res, 200, 'ok', 'text/plain');
+        const v = pathname.match(/^\/api\/(\w+)$/)?.[1];
+        if (v && Object.hasOwn(views, v)) return send(res, 200, { status: status(), ...views[v]() });
+        if (pathname === '/unduh') {
+          const all = Object.fromEntries(['wallets', 'entries', 'journal', 'lessons', 'reports', 'positions'].map((t) => [t, db.prepare(`SELECT * FROM ${t}`).all()]));
+          return send(res, 200, all, undefined, { 'content-disposition': 'attachment; filename="smartwallet-data.json"' });
+        }
+      }
+      if (req.method === 'POST' && pathname === '/api/ubah') {
+        const b = await readBody(req);
+        if (!pinOk(b.pin)) return send(res, 403, { error: cfg.adminPin ? 'PIN salah.' : 'ADMIN_PIN belum dipasang di server.' });
+        if (b.aksi === 'hapus-wallet') return send(res, 200, { ok: wallets.remove(String(b.id || '')) });
+        if (b.aksi === 'buang-pelajaran') return send(res, 200, { ok: db.prepare("UPDATE lessons SET status = 'dibuang', note = 'Dibuang pemilik' WHERE id = ?").run(Number(b.id) || 0).changes > 0 });
+        return send(res, 400, { error: 'Aksi tidak dikenal.' });
+      }
+      send(res, 404, { error: 'Tidak ada.' });
+    } catch (e) {
+      console.log('web error', e?.message || e);
+      if (!res.headersSent) send(res, 500, { error: 'Terjadi kesalahan.' });
+    }
+  });
+}

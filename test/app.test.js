@@ -1,0 +1,170 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { config } from '../src/config.js';
+import { openDb } from '../src/db.js';
+import { createApp } from '../src/app.js';
+import { createWeb } from '../src/web.js';
+import { readTrades } from '../src/trades.js';
+import { settle } from '../src/market.js';
+
+const W = ['A', 'B', 'C', 'D', 'E'].map((x) => x.repeat(40));
+const M = 'Koin1pump';
+const snap = (price, o = {}) => ({ symbol: 'KOIN', name: 'Koin Uji', priceUsd: price, marketCapUsd: price * 1e9, liquidityUsd: 30000, dexId: 'pumpswap', buys24h: 200, txns24h: 350, pairCreatedAt: Date.now() - 36e5, ...o });
+const tx = (o, { tok = 0, sol = 0, slot = 1, ts = Date.now(), mint = M } = {}) => ({ slot, blockTime: Math.floor(ts / 1000), transaction: { message: { accountKeys: [{ pubkey: o }] } },
+  meta: { err: null, preBalances: [100e9], postBalances: [100e9 + sol * 1e9], preTokenBalances: [{ owner: o, mint, uiTokenAmount: { uiAmountString: '5000000' } }], postTokenBalances: [{ owner: o, mint, uiTokenAmount: { uiAmountString: String(5000000 + tok) } }] } });
+
+function setup({ answers = [], prices = {} } = {}) {
+  const cfg = structuredClone(config);
+  cfg.haiku.apiKey = 'uji'; cfg.adminPin = '1234'; cfg.walletSource = '';
+  const db = openDb(':memory:');
+  const asked = [];
+  const fetchImpl = async (url, opt) => {
+    assert.match(url, /anthropic/);
+    asked.push(JSON.parse(JSON.parse(opt.body).messages[0].content));
+    return { ok: true, status: 200, json: async () => ({ usage: { input_tokens: 1000, output_tokens: 100 }, content: [{ type: 'text', text: JSON.stringify(answers.shift() || { keputusan: 'tidak', label: 'lemah', alasan: 'x' }) }] }) };
+  };
+  const fetchSnaps = async (ms) => ({ snapshots: new Map(ms.filter((m) => prices[m]).map((m) => [m, prices[m]])), errors: 0 });
+  const app = createApp({ cfg, db, fetchImpl, fetchSnaps, log: () => {} });
+  app.wallets.addMany(W.map((address, i) => ({ address, name: 'w' + i })));
+  let n = 0;
+  const trade = (w, o) => app.scanner.record({ sig: 's' + n++, wallet: w, ts: Date.now() }, tx(w, o));
+  // harga SOL $100
+  prices.So11111111111111111111111111111111111111112 = snap(100);
+  return { app, cfg, db, asked, prices, trade };
+}
+const settleQueue = () => new Promise((r) => setTimeout(r, 30));
+
+test('beli, jual, kiriman, dan biaya kecil dibedakan', () => {
+  const o = W[0];
+  assert.deepEqual(readTrades(tx(o, { tok: 1000, sol: -1 }), o, 100), [{ mint: M, side: 'beli', amount: 1000, usd: 100 }]);
+  assert.equal(readTrades(tx(o, { tok: -1000, sol: 2 }), o, 100)[0].side, 'jual');
+  assert.equal(readTrades(tx(o, { tok: 1000, sol: 0 }), o, 100).length, 0);
+  assert.equal(readTrades(tx(o, { tok: 1000, sol: -0.002 }), o, 100).length, 0);
+  assert.equal(readTrades(tx(o, { tok: 1000, sol: -1, mint: 'NVDAx' }), o, 100).length, 0);
+});
+
+test('suara: satu blok = satu orang, yang jual dan receh tidak dihitung', async () => {
+  const { app, trade } = setup();
+  await app.market.refreshSol();
+  trade(W[0], { tok: 1e5, sol: -1, slot: 10 });
+  trade(W[1], { tok: 1e5, sol: -1, slot: 11 });
+  trade(W[2], { tok: 1e5, sol: -1, slot: 50 });
+  trade(W[3], { tok: 1e3, sol: -0.05, slot: 90 });
+  trade(W[4], { tok: 1e5, sol: -1, slot: 130 });
+  assert.equal(app.signals.voicesOf(M).n, 3);
+  trade(W[4], { tok: -6e4, sol: 1, slot: 140 });
+  const v = app.signals.voicesOf(M);
+  assert.equal(v.n, 2);
+  assert.deepEqual(v.list.map((x) => x.skip), ['', 'satu kelompok', '', 'receh', 'sudah jual']);
+});
+
+test('dari 2 suara sampai beli, label dibatasi, lalu ambil untung', async () => {
+  const { app, trade, prices, db, asked } = setup({ answers: [{ keputusan: 'beli', label: 'kuat', alasan: 'dua wallet' }] });
+  await app.market.refreshSol();
+  prices[M] = snap(0.001);
+  trade(W[0], { tok: 1e5, sol: -1, slot: 10 });
+  await app.hot(); await settleQueue();
+  assert.equal(asked.length, 0);
+  trade(W[1], { tok: 1e5, sol: -1, slot: 50 });
+  await app.hot(); await settleQueue();
+  assert.equal(asked.length, 1);
+  const j = db.prepare('SELECT * FROM journal').get();
+  assert.equal(j.action, 'beli'); assert.equal(j.label, 'lemah');
+  assert.equal(app.paper.view().summary.cash, 975);
+  await app.hot(); await settleQueue();
+  assert.equal(asked.length, 1, 'tidak dinilai dua kali');
+  prices[M] = snap(0.0016);
+  await app.hot();
+  const s = app.paper.view().summary;
+  assert.equal(s.closed, 1); assert.equal(s.win, 1);
+  assert.ok(Math.abs(s.equity - (975 + (25 / 0.001015) * 0.0016 * 0.985)) < 1e-6);
+  assert.equal(db.prepare('SELECT outcome o FROM journal').get().o, 'menang');
+  assert.deepEqual(db.prepare('SELECT outcome o FROM entries').all().map((x) => x.o), ['menang', 'menang']);
+});
+
+test('keluar saat setengah smart wallet menjual', async () => {
+  const { app, trade, prices } = setup({ answers: [{ keputusan: 'beli', label: 'lemah', alasan: 'x' }] });
+  await app.market.refreshSol(); prices[M] = snap(0.001);
+  trade(W[0], { tok: 1e5, sol: -1, slot: 10 }); trade(W[1], { tok: 1e5, sol: -1, slot: 50 });
+  await app.hot(); await settleQueue();
+  trade(W[0], { tok: -1e5, sol: 1, slot: 60 });
+  await app.hot();
+  assert.match(app.paper.view().list[0].exit_reason, /1 dari 2/);
+});
+
+test('koin belum lulus / honeypot tidak dikirim ke Haiku', async () => {
+  const { app, trade, prices, asked } = setup();
+  await app.market.refreshSol();
+  trade(W[0], { tok: 1e5, sol: -1, slot: 10 }); trade(W[1], { tok: 1e5, sol: -1, slot: 50 });
+  prices[M] = snap(0.001, { dexId: 'pumpfun' });
+  await app.hot();
+  prices[M] = snap(0.001, { txns24h: 201 });
+  await app.hot(); await settleQueue();
+  assert.equal(asked.length, 0);
+});
+
+test('hasil: mana yang kena dulu', () => {
+  const o = config.outcome;
+  assert.equal(settle({ p0: 1 }, 1.5, 1, 0, o), 'menang');
+  assert.equal(settle({ p0: 1 }, 0.7, 1, 0, o), 'kalah');
+  assert.equal(settle({ p0: 1 }, 1.2, 1, 0, o), null);
+  assert.equal(settle({ p0: 1 }, 1.2, o.maxMs, 0, o), 'datar');
+});
+
+test('rapor: Inti butuh konsisten, bukan satu koin beruntung', () => {
+  const { app, db } = setup();
+  const ins = db.prepare('INSERT INTO entries (wallet, mint, buy_ts, bought, sold, usd_in, usd_out, last_sell, outcome) VALUES (?, ?, ?, 1, 1, 100, ?, ?, ?)');
+  const t = Date.now() - 864e5;
+  for (let i = 0; i < 25; i++) {
+    ins.run(W[0], 'a' + i, t, i % 2 ? 160 : 70, t + 36e5, i % 2 ? 'menang' : 'kalah');
+    ins.run(W[1], 'a' + i, t, i ? 90 : 5000, t + 36e5, i % 2 ? 'menang' : 'kalah');
+    ins.run(W[2], 'a' + i, t, i % 2 ? 160 : 70, t + 6e4, i % 2 ? 'menang' : 'kalah');
+  }
+  app.wallets.refresh();
+  const s = Object.fromEntries(db.prepare('SELECT name, status, why FROM wallets').all().map((w) => [w.name, w]));
+  assert.equal(s.w0.status, 'inti');
+  assert.match(s.w1.why, /satu koin/); assert.match(s.w2.why, /terlalu cepat/); assert.match(s.w3.why, /baru 0/);
+});
+
+test('pelajaran: yang memperburuk dibuang, klaim sampel palsu ditolak, kasus mirip dibaca', async () => {
+  const { app, db } = setup({ answers: [{ ringkasan: 'ok', pelajaran_baru: [{ teks: 'bagus', sampel: 12 }, { teks: 'palsu', sampel: 999 }, { teks: 'sedikit', sampel: 2 }] }] });
+  db.prepare("INSERT INTO lessons (id, at, status, text, base_rate) VALUES (50, 1, 'uji', 'buruk', 0.8)").run();
+  const ins = db.prepare("INSERT INTO journal (mint, symbol, name, at, action, label, features, input, lessons, p0, peak, outcome) VALUES (?, 'S', 'n', 1, 'beli', 'lemah', ?, '{}', ',50,', 1, 1.1, 'kalah')");
+  for (let i = 0; i < 22; i++) ins.run('m' + i, JSON.stringify({ suara: i % 4, rentang: 5, premi: 10, mcap: 1e5, menang: null }));
+  assert.equal(app.haiku.similar({ suara: 3, rentang: 5, premi: 10, mcap: 1e5, menang: null })[0].suara, 3);
+  assert.ok(await app.haiku.evaluate());
+  assert.equal(db.prepare('SELECT status s FROM lessons WHERE id = 50').get().s, 'dibuang');
+  assert.deepEqual(db.prepare("SELECT text FROM lessons WHERE status = 'uji'").all().map((l) => l.text), ['bagus']);
+  assert.equal(await app.haiku.evaluate(), null, 'sekali sehari');
+});
+
+test('pemindai: antrean, wallet ramai, dan restart tidak mengulang', async () => {
+  const { cfg, db } = setup();
+  const { createScanner } = await import('../src/scanner.js');
+  const now = Date.now(); const sec = Math.floor(now / 1000);
+  let sigs = [{ signature: 'baru', blockTime: sec - 60 }, { signature: 'lama', blockTime: sec - 7200 }, { signature: 'gagal', blockTime: sec - 30, err: {} }];
+  const rpc = { call: async (m, p) => (m === 'getTransaction' ? tx(W[0], { tok: 10, sol: -1 }) : sigs) };
+  const s = createScanner(db, cfg, rpc, { solUsd: () => 100, log: () => {} });
+  await s.pollOne();
+  assert.deepEqual(db.prepare('SELECT sig FROM queue').all().map((x) => x.sig), ['baru']);
+  await s.readOne();
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM queue').get().n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM trades').get().n, 1);
+  sigs = Array.from({ length: 1000 }, (_, i) => ({ signature: 'x' + i, blockTime: sec - i }));
+  await s.pollOne();
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM wallets WHERE status = 'ramai'").get().n, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM queue').get().n, 0);
+});
+
+test('web: semua halaman jalan, tombol ubah butuh PIN', async () => {
+  const { app, db } = setup();
+  const srv = createWeb(app).listen(0); const u = 'http://127.0.0.1:' + srv.address().port;
+  for (const p of ['/', '/jurnal', '/belajar', '/paper', '/wallet', '/unduh', '/api/koin', '/api/jurnal', '/api/belajar', '/api/paper', '/api/wallet']) assert.equal((await fetch(u + p)).status, 200, p);
+  const post = (pin) => fetch(u + '/api/ubah', { method: 'POST', body: JSON.stringify({ aksi: 'hapus-wallet', id: W[0], pin }) });
+  assert.equal((await post('0000')).status, 403);
+  assert.equal((await post('1234')).status, 200);
+  assert.equal((await fetch(u + '/api/constructor')).status, 404);
+  assert.equal(app.wallets.addMany([{ address: W[0], name: 'x' }]), 0, 'yang dihapus tidak masuk lagi');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM wallets WHERE removed = 0').get().n, 4);
+  srv.close();
+});
