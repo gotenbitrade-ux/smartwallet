@@ -103,6 +103,12 @@ test('koin belum lulus / honeypot tidak dikirim ke Haiku', async () => {
   assert.equal(asked.length, 0);
 });
 
+test('koin yang terlambat terlihat tetap diberi nama', async () => {
+  const { app, trade } = setup();
+  trade(W[0], { tok: 1e5, sol: -1, ts: Date.now() - 36e5 });
+  assert.deepEqual(app.market.tracked(), [M]);
+});
+
 test('hasil: mana yang kena dulu', () => {
   const o = config.outcome;
   assert.equal(settle({ p0: 1 }, 1.5, 1, 0, o), 'menang');

@@ -100,7 +100,7 @@ export function createScanner(db, cfg, rpc, { solUsd = () => 0, log = console.lo
   function start() {
     const pollGap = 86400e3 / (cfg.rpc.perDay * cfg.rpc.pollShare);
     const perMs = (cfg.rpc.perDay * (1 - cfg.rpc.pollShare)) / 86400e3;
-    let tokens = 200, last = now(), nextAt = 0, polling = false, reading = false;
+    let tokens = 200, last = now(), nextAt = 0, nextRead = 0, polling = false, reading = false;
     return setInterval(async () => {
       const t = now();
       tokens = Math.min(cfg.rpc.burst, tokens + (t - last) * perMs);
@@ -111,8 +111,9 @@ export function createScanner(db, cfg, rpc, { solUsd = () => 0, log = console.lo
         nextAt = t + pollGap;
         pollOne().catch((e) => log('poll error', e.message)).finally(() => { polling = false; });
       }
-      if (!reading && tokens >= 1) {
+      if (!reading && tokens >= 1 && t >= nextRead) {
         reading = true;
+        nextRead = t + (rpc.stats().own ? 300 : 2000); // RPC publik cepat menolak kalau ditanya beruntun
         try { if (await readOne()) tokens--; } catch (e) { log('read error', e.message); } finally { reading = false; }
       }
     }, 350);

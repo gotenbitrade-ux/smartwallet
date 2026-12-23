@@ -52,8 +52,8 @@ export function createMarket(db, cfg, { fetchSnaps = fetchSnapshots, onPrice = (
     if (p > 1) { sol = p; db.prepare("INSERT INTO meta VALUES ('sol', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(String(p)); }
   }
   // Koin yang masih perlu diikuti
-  const tracked = () => db.prepare(`SELECT DISTINCT mint FROM entries WHERE outcome IS NULL UNION SELECT mint FROM journal WHERE outcome IS NULL
-    UNION SELECT mint FROM positions WHERE status = 'open'`).all().map((r) => r.mint);
+  const tracked = (now = Date.now()) => db.prepare(`SELECT DISTINCT mint FROM entries WHERE outcome IS NULL OR buy_ts >= ? UNION SELECT mint FROM journal WHERE outcome IS NULL
+    UNION SELECT mint FROM positions WHERE status = 'open'`).all(now - cfg.signal.windowMs).map((r) => r.mint);
   function tidy(now = Date.now()) {
     q.late.run(now - 600e3);
     q.expire.run(now - cfg.outcome.maxMs - 6 * 3600e3);
