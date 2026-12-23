@@ -17,7 +17,7 @@ export const config = {
     burst: 600, // tabungan maksimal untuk membaca transaksi saat ramai
     queueMax: 3000,
   },
-  poll: { active: MIN, today: 3 * MIN, quiet: 10 * MIN, busy: 24 * HOUR },
+  poll: { active: MIN, today: 3 * MIN, quiet: 10 * MIN, busy: HOUR },
   busyTxPerDay: 1500, // lebih dari ini = bot atau kebanjiran spam: tidak dihitung sebagai suara
 
   signal: {

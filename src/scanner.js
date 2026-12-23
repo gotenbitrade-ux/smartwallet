@@ -34,15 +34,17 @@ export function createScanner(db, cfg, rpc, { solUsd = () => 0, log = console.lo
     const t = now();
     const w = q.due.get(t);
     if (!w) return false;
-    // Hitung kepadatan dari pengecekan pertama, dan ulang tiap hari untuk wallet yang ditandai ramai
+    // Hitung kepadatan dari pengecekan pertama, dan ulang tiap jam untuk wallet yang ditandai ramai
     const measure = !w.last_sig || w.status === 'ramai';
     try {
-      const sigs = (await rpc.call('getSignaturesForAddress', [w.address, measure ? { limit: 1000 } : { limit: 200, until: w.last_sig }])) || [];
+      const sigs = (await rpc.call('getSignaturesForAddress', [w.address, measure ? { limit: 1000 } : { limit: 1000, until: w.last_sig }])) || [];
       let perDay = null;
+      // Hanya transaksi berhasil yang dihitung: wallet terkenal sering disebut di ribuan transaksi gagal milik bot
+      const good = sigs.filter((s) => !s.err).length;
       if (measure && sigs.length > 20) {
         const span = Math.max(t / 1000 - (sigs.at(-1).blockTime || 0), 60) / 86400;
-        perDay = sigs.length / span;
-      } else if (!measure && sigs.length >= 200) perDay = 200 / (Math.max(t - w.last_poll, 60e3) / 86400e3);
+        perDay = good / span;
+      } else if (!measure && good >= 200) perDay = good / (Math.max(t - w.last_poll, 60e3) / 86400e3);
       const top = sigs[0]?.signature || w.last_sig;
       if (perDay > cfg.busyTxPerDay) {
         q.status.run('ramai', `±${Math.round(perDay)} transaksi/hari: bot atau kebanjiran spam`, w.address);

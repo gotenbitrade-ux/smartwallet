@@ -162,6 +162,15 @@ test('pemindai: antrean, wallet ramai, dan restart tidak mengulang', async () =>
   assert.equal(db.prepare('SELECT COUNT(*) n FROM queue').get().n, 0);
 });
 
+test('banyak transaksi gagal bukan alasan ditandai ramai', async () => {
+  const { cfg, db } = setup();
+  const { createScanner } = await import('../src/scanner.js');
+  const sec = Math.floor(Date.now() / 1000);
+  const sigs = Array.from({ length: 1000 }, (_, i) => ({ signature: 'x' + i, blockTime: sec - i * 60, err: i % 100 ? {} : null }));
+  await createScanner(db, cfg, { call: async () => sigs }, { log: () => {} }).pollOne();
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM wallets WHERE status = 'ramai'").get().n, 0);
+});
+
 test('web: semua halaman jalan, tombol ubah butuh PIN', async () => {
   const { app, db } = setup();
   const srv = createWeb(app).listen(0); const u = 'http://127.0.0.1:' + srv.address().port;
