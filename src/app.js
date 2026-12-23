@@ -47,6 +47,7 @@ export function createApp({ cfg = base, db = openDb(cfg.dbPath), fetchImpl = fet
   async function start() {
     wallets.seed();
     wallets.sync();
+    db.prepare('UPDATE wallets SET profile_at = 0 WHERE image IS NULL').run();
     try { await market.refreshSol(); } catch {}
     scanner.start();
     loop('sol', market.refreshSol, 60e3);

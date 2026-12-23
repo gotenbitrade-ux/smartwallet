@@ -33,12 +33,12 @@ export function createWallets(db, cfg, { fetchImpl = fetch, log = console.log } 
     if (!w) return false;
     let image = null, x = null, at = now;
     try {
-      const r = await fetchImpl(`https://frontend-api-v3.pump.fun/users/${w.address}`, { headers: { accept: 'application/json', 'user-agent': 'Mozilla/5.0', origin: 'https://pump.fun', referer: 'https://pump.fun/' }, signal: AbortSignal.timeout(10000) });
+      const r = await fetchImpl(`https://frontend-api-v3.pump.fun/users/${w.address}`, { headers: { accept: 'application/json, text/plain, */*', 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', origin: 'https://pump.fun', referer: 'https://pump.fun/' }, signal: AbortSignal.timeout(10000) });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const u = await r.json();
       if (/^https:\/\//.test(u.profile_image || '')) image = String(u.profile_image).slice(0, 400);
       if (/^\w{1,15}$/.test(u.x_username || '')) x = u.x_username;
-    } catch { at = now - 7 * 86400e3 + 3600e3; } // gagal: coba lagi sejam kemudian
+    } catch (e) { at = now - 7 * 86400e3 + 3600e3; log(`[PROFIL] ${w.address.slice(0, 6)} gagal: ${e.message}`); } // gagal: coba lagi sejam kemudian
     db.prepare('UPDATE wallets SET image = COALESCE(?, image), x = COALESCE(?, x), profile_at = ? WHERE address = ?').run(image, x, at, w.address);
     return true;
   }
