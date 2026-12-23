@@ -67,7 +67,7 @@ const ago=(t)=>{if(!t)return'–';const m=Math.max(0,(Date.now()-t)/6e4);return 
 const jam=(t)=>new Date(t).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const L={lemah:'Lemah',sedang:'Sedang',kuat:'Kuat'},O={menang:['Menang','up'],kalah:['Kalah','down'],datar:['Datar','dim']};
 const pump=(m)=>'https://pump.fun/coin/'+encodeURIComponent(m);
-const pic=(src,s)=>{const i=e((String(s||'?').trim()[0]||'?').toUpperCase());return `<span class="pic">${/^https:\/\//.test(src||'')?`<img src="${e(src.replace(/width=\d+&height=\d+/,'width=96&height=96'))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-i="${i}">`:i}</span>`};
+const pic=(src,s)=>{const i=e((String(s||'?').trim()[0]||'?').toUpperCase());return `<span class="pic">${/^https:\/\//.test(src||'')?`<img src="${e(src.replace(/width=\d+&height=\d+/,'width=128&height=128'))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-i="${i}">`:i}</span>`};
 document.addEventListener('error',ev=>{const t=ev.target;if(t.tagName==='IMG')t.replaceWith(t.dataset.i||'')},true);
 const seat=(k)=>`<span class="seat" aria-hidden="true">${[1,2,3,4].map(i=>`<i class="${k>=i?'on':''}"></i>`).join('')}</span><em aria-label="${k} smart wallet">${k}</em>`;
 const act=(a,l)=>`<span class="tag ${a}">${a==='beli'?'Beli, '+L[l].toLowerCase():'Tidak beli'}</span>`;
