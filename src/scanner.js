@@ -2,7 +2,7 @@
 import { readTrades } from './trades.js';
 import { tx as inTx } from './tx.js';
 
-export function createScanner(db, cfg, rpc, { solUsd = () => 0, log = console.log, now = Date.now } = {}) {
+export function createScanner(db, cfg, rpc, { solUsd = () => 0, pumpUsd = () => 0, log = console.log, now = Date.now } = {}) {
   const q = {
     due: db.prepare('SELECT * FROM wallets WHERE removed = 0 AND next_poll <= ? ORDER BY next_poll LIMIT 1'),
     polled: db.prepare('UPDATE wallets SET last_sig = ?, last_poll = ?, next_poll = ?, tx_day = COALESCE(?, tx_day), error = NULL WHERE address = ?'),
@@ -69,7 +69,7 @@ export function createScanner(db, cfg, rpc, { solUsd = () => 0, log = console.lo
     const t = now();
     const ts = tx.blockTime ? tx.blockTime * 1000 : job.ts;
     return inTx(db, () => {
-      const list = readTrades(tx, job.wallet, solUsd());
+      const list = readTrades(tx, job.wallet, solUsd(), pumpUsd());
       for (const x of list) {
         if (!q.trade.run(job.sig, job.wallet, x.mint, x.side, ts, tx.slot || 0, x.amount, x.usd).changes) continue;
         if (x.side === 'beli') {

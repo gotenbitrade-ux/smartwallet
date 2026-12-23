@@ -52,6 +52,8 @@ export function openDb(path) {
       status TEXT, closed_at INTEGER, exit REAL, proceeds REAL, exit_reason TEXT
     );
   `);
+  const has = new Set(db.prepare("SELECT name FROM pragma_table_info('wallets')").all().map((r) => r.name));
+  for (const c of ['image TEXT', 'x TEXT', 'profile_at INTEGER DEFAULT 0']) if (!has.has(c.split(' ')[0])) db.exec('ALTER TABLE wallets ADD COLUMN ' + c);
   return db;
 }
 export const getMeta = (db, k) => db.prepare('SELECT v FROM meta WHERE k = ?').get(k)?.v ?? null;

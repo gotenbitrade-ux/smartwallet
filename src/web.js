@@ -6,17 +6,17 @@ import { parse } from './db.js';
 const PAGES = new Set(['/', '/wallet', '/jurnal', '/belajar', '/paper']);
 
 export function createWeb(app) {
-  const { cfg, db, wallets, signals, paper, rpc, haiku } = app;
+  const { cfg, db, wallets, signals, paper, rpc, haiku, detail, chart } = app;
   const html = readFileSync(new URL('../public/index.html', import.meta.url));
   const font = readFileSync(new URL('../public/huruf.woff2', import.meta.url));
   let fails = [];
 
   const lastOf = db.prepare('SELECT action, label, reason, at, voices FROM journal WHERE mint = ? ORDER BY id DESC LIMIT 1');
-  const slim = (v) => ({ name: v.name, wallet: v.wallet, status: v.status, at: v.at, usd: v.usd, soldPct: v.soldPct, skip: v.skip });
+  const slim = (v) => ({ name: v.name, image: v.image, wallet: v.wallet, status: v.status, at: v.at, usd: v.usd, soldPct: v.soldPct, skip: v.skip });
   const views = {
     koin: () => ({ windowMs: cfg.signal.windowMs, coins: signals.board().slice(0, 80).map((c) => ({
       mint: c.mint, symbol: c.symbol, name: c.name, mcap: c.mcap, pc1h: c.snap?.priceChange1h ?? null, liq: c.snap?.liquidityUsd ?? null, born: c.snap?.pairCreatedAt || null, image: c.snap?.imageUrl || '', url: c.snap?.pairUrl || '', n: c.voices.n, cap: c.cap, blocked: c.blocked, voices: c.voices.list.map(slim), haiku: lastOf.get(c.mint) || null })) }),
-    wallet: () => ({ core: cfg.core, wallets: db.prepare("SELECT address, name, status, why, report, last_trade_at, last_poll, error FROM wallets WHERE removed = 0 ORDER BY status = 'inti' DESC, status = 'ramai', last_trade_at DESC").all().map((w) => ({ ...w, report: parse(w.report) })) }),
+    wallet: () => ({ core: cfg.core, wallets: db.prepare("SELECT address, name, image, x, status, why, report, last_trade_at, last_poll, error FROM wallets WHERE removed = 0 ORDER BY status = 'inti' DESC, status = 'ramai', last_trade_at DESC").all().map((w) => ({ ...w, report: parse(w.report) })) }),
     jurnal: () => ({ rows: db.prepare('SELECT id, mint, (SELECT json_extract(snap, \'$.imageUrl\') FROM coins c WHERE c.mint = journal.mint) image, symbol, name, at, voices, action, label, reason, flags, invalid, p0, mcap, peak, outcome FROM journal ORDER BY id DESC LIMIT 200').all().map((j) => ({ ...j, flags: parse(j.flags, []) })) }),
     belajar: () => ({ stats: haiku.stats(), usage: haiku.usage(), model: cfg.haiku.model, cfg: { minSamples: cfg.haiku.minSamples, trial: cfg.haiku.lessonTrial, evalAt: cfg.haiku.evalAt },
       lessons: db.prepare("SELECT * FROM lessons ORDER BY status = 'dibuang', id DESC").all(), reports: db.prepare('SELECT day, summary FROM reports ORDER BY day DESC LIMIT 14').all() }),
@@ -49,11 +49,19 @@ export function createWeb(app) {
 
   return createServer(async (req, res) => {
     try {
-      const { pathname } = new URL(req.url, 'http://x');
+      const { pathname, searchParams } = new URL(req.url, 'http://x');
       if (req.method === 'GET') {
-        if (PAGES.has(pathname)) return send(res, 200, html, 'text/html; charset=utf-8');
+        if (PAGES.has(pathname) || /^\/koin\/[1-9A-HJ-NP-Za-km-z]{3,50}$/.test(pathname)) return send(res, 200, html, 'text/html; charset=utf-8');
         if (pathname === '/huruf.woff2') return send(res, 200, font, 'font/woff2', { 'cache-control': 'public, max-age=31536000, immutable' });
         if (pathname === '/sehat') return send(res, 200, 'ok', 'text/plain');
+        if (pathname === '/api/detail') {
+          const d = await detail(String(searchParams.get('mint') || ''));
+          return d ? send(res, 200, { status: status(), ...d }) : send(res, 404, { error: 'Koin ini belum pernah dibeli smart wallet.' });
+        }
+        if (pathname === '/api/grafik') {
+          const g = await chart(String(searchParams.get('mint') || ''), String(searchParams.get('tf') || ''));
+          return g ? send(res, 200, g) : send(res, 400, { error: 'Rentang tidak dikenal.' });
+        }
         const v = pathname.match(/^\/api\/(\w+)$/)?.[1];
         if (v && Object.hasOwn(views, v)) return send(res, 200, { status: status(), ...views[v]() });
         if (pathname === '/unduh') {

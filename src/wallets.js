@@ -27,13 +27,29 @@ export function createWallets(db, cfg, { fetchImpl = fetch, log = console.log } 
     } catch (e) { log('sync wallet gagal:', e.message); return 0; }
   }
 
+  // Foto & akun X dari profil publik pump.fun. Satu wallet per panggilan, diperbarui tiap minggu.
+  async function profile(now = Date.now()) {
+    const w = db.prepare('SELECT address FROM wallets WHERE removed = 0 AND COALESCE(profile_at, 0) < ? ORDER BY profile_at LIMIT 1').get(now - 7 * 86400e3);
+    if (!w) return false;
+    let image = null, x = null, at = now;
+    try {
+      const r = await fetchImpl(`https://frontend-api-v3.pump.fun/users/${w.address}`, { headers: { accept: 'application/json', 'user-agent': 'Mozilla/5.0', origin: 'https://pump.fun', referer: 'https://pump.fun/' }, signal: AbortSignal.timeout(10000) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const u = await r.json();
+      if (/^https:\/\//.test(u.profile_image || '')) image = String(u.profile_image).slice(0, 400);
+      if (/^\w{1,15}$/.test(u.x_username || '')) x = u.x_username;
+    } catch { at = now - 7 * 86400e3 + 3600e3; } // gagal: coba lagi sejam kemudian
+    db.prepare('UPDATE wallets SET image = COALESCE(?, image), x = COALESCE(?, x), profile_at = ? WHERE address = ?').run(image, x, at, w.address);
+    return true;
+  }
+
   // Rapor 30 hari: hasil kalau kita IKUT membeli saat terlihat, plus untung-rugi wallet itu sendiri
   function report(address, now = Date.now()) {
     const rows = db.prepare('SELECT * FROM entries WHERE wallet = ? AND buy_ts >= ?').all(address, now - cfg.core.days * 86400e3);
     const done = rows.filter((r) => ['menang', 'kalah', 'datar'].includes(r.outcome));
     const win = done.filter((r) => r.outcome === 'menang').length;
     const closed = rows.filter((r) => r.usd_in > 0 && r.sold >= r.bought * 0.9);
-    const pnl = closed.map((r) => r.usd_out - r.usd_in);
+    const pnl = closed.map((r) => r.usd_out * (r.sold > r.bought ? r.bought / r.sold : 1) - r.usd_in);
     const total = pnl.reduce((a, b) => a + b, 0);
     return {
       coins: rows.length, done: done.length, win, winRate: done.length ? win / done.length : null,
@@ -70,5 +86,5 @@ export function createWallets(db, cfg, { fetchImpl = fetch, log = console.log } 
       AND ABS(a.buy_ts - b.buy_ts) <= ? WHERE a.buy_ts >= ? GROUP BY 1 HAVING COUNT(*) >= ?`)
       .all(cfg.signal.linkSec * 1000, now - 30 * 86400e3, cfg.signal.linkCoins).map((r) => r.k));
   }
-  return { seed, sync, addMany, report, notCore, refresh, trial, coreCount, remove, links };
+  return { seed, sync, profile, addMany, report, notCore, refresh, trial, coreCount, remove, links };
 }

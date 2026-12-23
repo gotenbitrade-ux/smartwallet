@@ -3,13 +3,15 @@
 // Kiriman, airdrop, dan spam tidak mengeluarkan apa-apa, jadi tidak pernah dihitung.
 const WSOL = 'So11111111111111111111111111111111111111112';
 const STABLES = new Set(['EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB']);
+// Banyak koin baru dipasangkan dengan token PUMP, bukan SOL
+export const PUMP = 'pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn';
 const MIN_SOL = 0.01; // biaya + sewa akun bukan pembayaran
 const amt = (b) => Number(b?.uiTokenAmount?.uiAmountString ?? b?.uiTokenAmount?.uiAmount ?? 0) || 0;
 
 // Hanya koin pump.fun; saham tokenisasi dan token lain dilewati
 export const isMeme = (mint) => /pump$/.test(mint);
 
-export function readTrades(tx, owner, solUsd) {
+export function readTrades(tx, owner, solUsd, pumpUsd = 0) {
   if (!tx?.meta || tx.meta.err) return [];
   const delta = new Map();
   for (const [list, sign] of [[tx.meta.preTokenBalances, -1], [tx.meta.postTokenBalances, 1]]) {
@@ -23,6 +25,7 @@ export function readTrades(tx, owner, solUsd) {
   for (const [mint, d] of delta) {
     if (mint === WSOL) continue;
     if (STABLES.has(mint)) stable += d;
+    else if (mint === PUMP && pumpUsd > 0) stable += d * pumpUsd;
     else if (Math.abs(d) > 1e-9) tokens.push([mint, d]);
   }
   const cash = (Math.abs(sol) >= MIN_SOL ? sol * (solUsd || 0) : 0) + (Math.abs(stable) >= 1 ? stable : 0);

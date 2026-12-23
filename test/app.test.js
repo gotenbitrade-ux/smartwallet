@@ -6,6 +6,7 @@ import { createApp } from '../src/app.js';
 import { createWeb } from '../src/web.js';
 import { readTrades } from '../src/trades.js';
 import { settle } from '../src/market.js';
+import { position, createChart } from '../src/detail.js';
 
 const W = ['A', 'B', 'C', 'D', 'E'].map((x) => x.repeat(40));
 const M = 'Koin1pump';
@@ -169,6 +170,36 @@ test('banyak transaksi gagal bukan alasan ditandai ramai', async () => {
   const sigs = Array.from({ length: 1000 }, (_, i) => ({ signature: 'x' + i, blockTime: sec - i * 60, err: i % 100 ? {} : null }));
   await createScanner(db, cfg, { call: async () => sigs }, { log: () => {} }).pollOne();
   assert.equal(db.prepare("SELECT COUNT(*) n FROM wallets WHERE status = 'ramai'").get().n, 0);
+});
+
+test('PnL: pegang, jual sebagian, dan token lama tidak dihitung', () => {
+  const b = { bought: 100, sold: 0, usd_in: 100, usd_out: 0 };
+  assert.equal(position(b, 1.5).pnl, 50);
+  assert.equal(position({ ...b, sold: 50, usd_out: 80 }, 2).pnl, 80);
+  const old = position({ ...b, sold: 200, usd_out: 300 }, 2);
+  assert.equal(old.pnl, 50); assert.equal(old.closed, true);
+  assert.equal(position(b, 1.5, false).pnl, null, 'transaksi tanpa nilai dolar: PnL tidak ditebak');
+  assert.equal(position(b, null).pnl, null);
+});
+
+test('koin yang dibayar dengan token PUMP punya nilai dolar', () => {
+  const t = tx(W[0], { tok: 1000 }); const P = 'pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn';
+  t.meta.preTokenBalances.push({ owner: W[0], mint: P, uiTokenAmount: { uiAmount: 5000 } });
+  t.meta.postTokenBalances.push({ owner: W[0], mint: P, uiTokenAmount: { uiAmount: 1000 } });
+  assert.deepEqual(readTrades(t, W[0], 100, 0.01), [{ mint: M, side: 'beli', amount: 1000, usd: 40 }]);
+});
+
+test('detail dan grafik: hanya koin yang dikenal, hasil disimpan sebentar', async () => {
+  const { app, trade, prices, db } = setup();
+  await app.market.refreshSol(); prices[M] = snap(0.001, { pairAddress: 'Pool' });
+  assert.equal(await app.detail('Lainpump'), null);
+  trade(W[0], { tok: 1e5, sol: -1 });
+  const d = await app.detail(M);
+  assert.equal(d.wallets[0].usdIn, 100); assert.ok(Math.abs(d.wallets[0].pnl) < 1e-9); assert.equal(d.trades.length, 1);
+  let n = 0;
+  const g = createChart(db, async () => { n++; return { ok: true, json: async () => ({ data: { attributes: { ohlcv_list: [[200, 1, 2, 1, 2, 9], [100, 1, 1, 1, 1, 9]] } } }) }; });
+  assert.deepEqual((await g(M, '1h')).candles[0], [100, 1, 1, 1, 1]); await g(M, '1h');
+  assert.equal(n, 1); assert.equal(await g(M, 'constructor'), null);
 });
 
 test('web: semua halaman jalan, tombol ubah butuh PIN', async () => {

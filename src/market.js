@@ -1,6 +1,7 @@
 // Harga dari DexScreener (gratis), dan hasil tiap koin yang pernah dibeli smart wallet atau dinilai Haiku.
 import { fetchSnapshots } from './dexscreener.js';
 import { tx as inTx } from './tx.js';
+import { PUMP } from './trades.js';
 
 const WSOL = 'So11111111111111111111111111111111111111112';
 
@@ -14,6 +15,7 @@ export function settle(row, price, now, startAt, o) {
 
 export function createMarket(db, cfg, { fetchSnaps = fetchSnapshots, onPrice = () => {} } = {}) {
   let sol = Number(db.prepare("SELECT v FROM meta WHERE k = 'sol'").get()?.v || 0);
+  let pump = 0;
   const q = {
     save: db.prepare(`INSERT INTO coins VALUES (:mint, :symbol, :name, :snap, :price, :mcap, :at)
       ON CONFLICT(mint) DO UPDATE SET symbol = :symbol, name = :name, snap = :snap, price = :price, mcap = :mcap, at = :at`),
@@ -47,7 +49,8 @@ export function createMarket(db, cfg, { fetchSnaps = fetchSnapshots, onPrice = (
     return { got: snapshots.size, errors };
   }
   async function refreshSol() {
-    const { snapshots } = await fetchSnaps([WSOL]);
+    const { snapshots } = await fetchSnaps([WSOL, PUMP]);
+    pump = snapshots.get(PUMP)?.priceUsd || pump;
     const p = snapshots.get(WSOL)?.priceUsd;
     if (p > 1) { sol = p; db.prepare("INSERT INTO meta VALUES ('sol', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(String(p)); }
   }
@@ -59,5 +62,5 @@ export function createMarket(db, cfg, { fetchSnaps = fetchSnapshots, onPrice = (
     q.expire.run(now - cfg.outcome.maxMs - 6 * 3600e3);
     q.expireJ.run(now, now - cfg.outcome.maxMs - 6 * 3600e3);
   }
-  return { refresh, refreshSol, tracked, tidy, solUsd: () => sol };
+  return { refresh, refreshSol, tracked, tidy, solUsd: () => sol, pumpUsd: () => pump };
 }

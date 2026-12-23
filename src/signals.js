@@ -8,7 +8,7 @@ export function createSignals(db, cfg, wallets) {
   function voicesOf(mint, now = Date.now()) {
     if (now - linkAt > 3600e3) { linkSet = wallets.links(now); linkAt = now; }
     const trial = wallets.trial();
-    const rows = db.prepare(`SELECT e.*, w.name, w.status, w.report FROM entries e JOIN wallets w ON w.address = e.wallet
+    const rows = db.prepare(`SELECT e.*, w.name, w.image, w.status, w.report FROM entries e JOIN wallets w ON w.address = e.wallet
       WHERE e.mint = ? AND e.buy_ts >= ? AND w.removed = 0 ORDER BY e.buy_ts`).all(mint, now - s.windowMs);
     const list = rows.map((r) => {
       const soldPct = r.bought > 0 ? Math.min(100, (r.sold / r.bought) * 100) : 0;
@@ -16,7 +16,7 @@ export function createSignals(db, cfg, wallets) {
       if (r.status === 'ramai') skip = 'terlalu ramai';
       else if (r.usd_in > 0 && r.usd_in < s.minBuyUsd) skip = 'receh';
       else if (r.status !== 'inti' && !trial) skip = 'cadangan';
-      return { wallet: r.wallet, name: r.name, status: r.status, at: r.buy_ts, slot: r.slot, usd: r.usd_in, price: r.usd_in > 0 && r.bought > 0 ? r.usd_in / r.bought : null,
+      return { wallet: r.wallet, name: r.name, image: r.image, status: r.status, at: r.buy_ts, slot: r.slot, usd: r.usd_in, price: r.usd_in > 0 && r.bought > 0 ? r.usd_in / r.bought : null,
         soldPct, holding: soldPct < s.soldOutPct, skip, report: parse(r.report, {}) };
     });
     // Gabungkan yang kemungkinan satu orang
