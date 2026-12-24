@@ -41,10 +41,10 @@ export const config = {
   rules: {
     auto: true,
     // Jalur 1: ikut satu wallet
-    solo: { minBuyUsd: 100, maxAgeMs: 10 * MIN, maxPremiumPct: null, minLiquidityUsd: 0, minHoldMs: 5 * MIN, maxOpen: null, dropAfter: 5 }, // rugi total setelah sekian kali diikuti = masuk blacklist
+    solo: { minBuyUsd: 100, maxAgeMs: 10 * MIN, maxPremiumPct: null, minLiquidityUsd: 0, minHoldMs: 0, maxOpen: null, dropAfter: 5 }, // rugi total setelah sekian kali diikuti = masuk blacklist
     // Jalur 2: dua wallet atau lebih
     bersama: { maxPremiumPct: null },
-    dailyLossUsd: 100, // rugi sebanyak ini dalam sehari (WIB) = tidak membuka posisi sampai besok
+    dailyLossUsd: null, // null = tidak dibatasi selama tahap awal. Kalau diisi: rugi sebanyak ini dalam sehari (WIB) = tidak membuka posisi sampai besok
   },
 
   // Hasil satu koin: menang = +50% dulu, kalah = -30% dulu, datar = 24 jam tanpa keduanya

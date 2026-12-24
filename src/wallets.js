@@ -116,7 +116,8 @@ export function createWallets(db, cfg, { fetchImpl = fetch, log = console.log } 
     return { ok: true, name: label || l.name || l.address.slice(0, 6) };
   }
   const coreCount = () => db.prepare("SELECT COUNT(*) n FROM wallets WHERE removed = 0 AND status = 'inti'").get().n;
-  const trial = () => coreCount() < cfg.core.trialUntil;
+  // Selama ikut otomatis, semua wallet diikuti; penyaringnya hanya blacklist
+  const trial = () => cfg.rules.auto || coreCount() < cfg.core.trialUntil;
   const remove = (a) => db.prepare('UPDATE wallets SET removed = 1 WHERE address = ?').run(a).changes > 0;
 
   // Pasangan wallet yang berulang kali beli hampir bersamaan: kemungkinan satu orang

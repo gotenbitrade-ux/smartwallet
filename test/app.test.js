@@ -16,7 +16,7 @@ const tx = (o, { tok = 0, sol = 0, slot = 1, ts = Date.now(), mint = M } = {}) =
 
 function setup({ answers = [], prices = {}, rules = {}, live } = {}) {
   const cfg = structuredClone(config);
-  cfg.rules = { ...cfg.rules, auto: false, solo: { ...cfg.rules.solo, minBuyUsd: 200, maxOpen: 5, maxPremiumPct: 15, minLiquidityUsd: 15000 }, bersama: { maxPremiumPct: 30 }, ...rules };
+  cfg.rules = { ...cfg.rules, auto: false, dailyLossUsd: 100, solo: { ...cfg.rules.solo, minBuyUsd: 200, minHoldMs: 3e5, maxOpen: 5, maxPremiumPct: 15, minLiquidityUsd: 15000 }, bersama: { maxPremiumPct: 30 }, ...rules };
   cfg.haiku.apiKey = 'uji'; cfg.adminPin = '1234'; cfg.walletSource = '';
   const db = openDb(':memory:');
   const asked = [];
@@ -137,8 +137,9 @@ test('ikut otomatis: langsung masuk walau harga melompat, likuiditas kecil, dan 
   assert.equal(c.app.paper.view().list.length, 0);
 });
 
-test('tanpa batas posisi: berhenti hanya kalau saldo habis', async () => {
-  const a = setup({ rules: { auto: true, solo: { ...config.rules.solo }, bersama: { ...config.rules.bersama } } });
+test('tanpa batas posisi dan rugi harian: berhenti hanya kalau saldo habis', async () => {
+  const a = setup({ rules: { auto: true, dailyLossUsd: config.rules.dailyLossUsd, solo: { ...config.rules.solo }, bersama: { ...config.rules.bersama } } });
+  a.db.prepare("INSERT INTO positions (mint, wallets, size, proceeds, status, closed_at, jalur) VALUES ('lama', '[]', 500, 0, 'closed', ?, 'bersama')").run(Date.now());
   await a.app.market.refreshSol();
   for (let i = 0; i < 45; i++) { const m = 'K' + i + 'pump'; a.prices[m] = snap(0.001); a.trade(W[i % 5], { tok: 1e5, sol: -1, mint: m, slot: i * 10 }); }
   await a.app.hot(); await settleQueue();

@@ -14,12 +14,13 @@ export function createWeb(app) {
   const font = readFileSync(new URL('../public/huruf.woff2', import.meta.url));
   let fails = [];
 
+  const openOf = db.prepare("SELECT COUNT(*) n FROM positions WHERE jalur = 'solo' AND status = 'open' AND wallets = ?");
   const lastOf = db.prepare('SELECT action, label, reason, at, voices FROM journal WHERE mint = ? ORDER BY id DESC LIMIT 1');
   const slim = (v) => ({ name: v.name, image: v.image, wallet: v.wallet, status: v.status, at: v.at, usd: v.usd, soldPct: v.soldPct, skip: v.skip });
   const views = {
     koin: () => ({ windowMs: cfg.signal.windowMs, saldo: paper.view().summary, top: topTrades(db), coins: signals.board().slice(0, 80).map((c) => ({
       mint: c.mint, symbol: c.symbol, name: c.name, mcap: c.mcap, pc1h: c.snap?.priceChange1h ?? null, liq: c.snap?.liquidityUsd ?? null, vol: c.snap?.volume24hUsd ?? null, born: c.snap?.pairCreatedAt || null, image: c.snap?.imageUrl || '', url: c.snap?.pairUrl || '', n: c.voices.n, cap: c.cap, blocked: c.blocked, voices: c.voices.list.map(slim), haiku: lastOf.get(c.mint) || null })) }),
-    wallet: () => ({ core: cfg.core, solo: cfg.rules.solo, wallets: db.prepare("SELECT address, name, image, x, status, why, blacklist_at, report, last_trade_at, last_poll, error FROM wallets WHERE removed = 0 ORDER BY status = 'inti' DESC, status = 'blacklist', status = 'ramai', last_trade_at DESC").all().map((w) => ({ ...w, report: parse(w.report) })) }),
+    wallet: () => ({ core: cfg.core, solo: cfg.rules.solo, wallets: db.prepare("SELECT address, name, image, x, status, why, blacklist_at, report, last_trade_at, last_poll, error FROM wallets WHERE removed = 0 ORDER BY status = 'inti' DESC, status = 'blacklist', status = 'ramai', last_trade_at DESC").all().map((w) => ({ ...w, report: parse(w.report), ikut: { ...wallets.followed(w.address), open: openOf.get(JSON.stringify([w.address])).n } })) }),
     jurnal: () => ({ rows: db.prepare('SELECT id, mint, (SELECT json_extract(snap, \'$.imageUrl\') FROM coins c WHERE c.mint = journal.mint) image, symbol, name, at, voices, action, label, reason, flags, invalid, p0, mcap, peak, outcome FROM journal ORDER BY id DESC LIMIT 200').all().map((j) => ({ ...j, flags: parse(j.flags, []) })) }),
     belajar: () => ({ stats: haiku.stats(), usage: haiku.usage(), model: cfg.haiku.model, cfg: { minSamples: cfg.haiku.minSamples, trial: cfg.haiku.lessonTrial, evalAt: cfg.haiku.evalAt },
       lessons: db.prepare("SELECT * FROM lessons ORDER BY status = 'dibuang', id DESC").all(), reports: db.prepare('SELECT day, summary FROM reports ORDER BY day DESC LIMIT 14').all() }),
@@ -28,7 +29,7 @@ export function createWeb(app) {
   // Kenapa koin ini (belum) boleh dinilai Haiku
   const aturan = (mint) => { const c = db.prepare('SELECT * FROM coins WHERE mint = ?').get(mint); return signals.route({ ...c, snap: parse(c?.snap) }, signals.voicesOf(mint)); };
   const status = () => ({
-    haiku: !haiku.enabled ? 'mati' : haiku.trouble() ? 'gagal' : haiku.over() ? 'batas' : 'aktif', rpc: rpc.stats(), trial: wallets.trial(), trialUntil: cfg.core.trialUntil, core: wallets.coreCount(),
+    haiku: !haiku.enabled ? 'mati' : haiku.trouble() ? 'gagal' : haiku.over() ? 'batas' : 'aktif', rpc: rpc.stats(), trial: wallets.trial(), trialUntil: cfg.core.trialUntil, auto: cfg.rules.auto, core: wallets.coreCount(),
     wallets: db.prepare("SELECT COUNT(*) n FROM wallets WHERE removed = 0 AND status != 'blacklist'").get().n, checked: db.prepare('SELECT COUNT(*) n FROM wallets WHERE removed = 0 AND last_poll > 0').get().n,
     lastPoll: db.prepare('SELECT MAX(last_poll) t FROM wallets').get().t || 0, canEdit: !!cfg.adminPin,
   });
