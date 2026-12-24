@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { timingSafeEqual } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { parse } from './db.js';
+import { topTrades } from './detail.js';
 
 const PAGES = new Set(['/', '/wallet', '/jurnal', '/belajar', '/paper']);
 
@@ -16,8 +17,8 @@ export function createWeb(app) {
   const lastOf = db.prepare('SELECT action, label, reason, at, voices FROM journal WHERE mint = ? ORDER BY id DESC LIMIT 1');
   const slim = (v) => ({ name: v.name, image: v.image, wallet: v.wallet, status: v.status, at: v.at, usd: v.usd, soldPct: v.soldPct, skip: v.skip });
   const views = {
-    koin: () => ({ windowMs: cfg.signal.windowMs, coins: signals.board().slice(0, 80).map((c) => ({
-      mint: c.mint, symbol: c.symbol, name: c.name, mcap: c.mcap, pc1h: c.snap?.priceChange1h ?? null, liq: c.snap?.liquidityUsd ?? null, born: c.snap?.pairCreatedAt || null, image: c.snap?.imageUrl || '', url: c.snap?.pairUrl || '', n: c.voices.n, cap: c.cap, blocked: c.blocked, voices: c.voices.list.map(slim), haiku: lastOf.get(c.mint) || null })) }),
+    koin: () => ({ windowMs: cfg.signal.windowMs, saldo: paper.view().summary, top: topTrades(db), coins: signals.board().slice(0, 80).map((c) => ({
+      mint: c.mint, symbol: c.symbol, name: c.name, mcap: c.mcap, pc1h: c.snap?.priceChange1h ?? null, liq: c.snap?.liquidityUsd ?? null, vol: c.snap?.volume24hUsd ?? null, born: c.snap?.pairCreatedAt || null, image: c.snap?.imageUrl || '', url: c.snap?.pairUrl || '', n: c.voices.n, cap: c.cap, blocked: c.blocked, voices: c.voices.list.map(slim), haiku: lastOf.get(c.mint) || null })) }),
     wallet: () => ({ core: cfg.core, wallets: db.prepare("SELECT address, name, image, x, status, why, report, last_trade_at, last_poll, error FROM wallets WHERE removed = 0 ORDER BY status = 'inti' DESC, status = 'ramai', last_trade_at DESC").all().map((w) => ({ ...w, report: parse(w.report) })) }),
     jurnal: () => ({ rows: db.prepare('SELECT id, mint, (SELECT json_extract(snap, \'$.imageUrl\') FROM coins c WHERE c.mint = journal.mint) image, symbol, name, at, voices, action, label, reason, flags, invalid, p0, mcap, peak, outcome FROM journal ORDER BY id DESC LIMIT 200').all().map((j) => ({ ...j, flags: parse(j.flags, []) })) }),
     belajar: () => ({ stats: haiku.stats(), usage: haiku.usage(), model: cfg.haiku.model, cfg: { minSamples: cfg.haiku.minSamples, trial: cfg.haiku.lessonTrial, evalAt: cfg.haiku.evalAt },
@@ -66,6 +67,14 @@ export function createWeb(app) {
         if (mint) { const d = await detail(mint); return send(res, 200, page(d && { status: status(), ...d }), 'text/html; charset=utf-8'); }
         if (pathname === '/huruf.woff2') return send(res, 200, font, 'font/woff2', { 'cache-control': 'public, max-age=31536000, immutable' });
         if (pathname === '/sehat') return send(res, 200, 'ok', 'text/plain');
+        if (pathname === '/api/cari') {
+          const k = '%' + String(searchParams.get('q') || '').trim().slice(0, 50).replace(/[\\%_]/g, '\\$&') + '%';
+          if (k.length < 3) return send(res, 200, { coins: [], wallets: [] });
+          return send(res, 200, {
+            coins: db.prepare("SELECT mint, symbol, name, mcap, json_extract(snap, '$.imageUrl') image FROM coins c WHERE (symbol LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\' OR mint LIKE ? ESCAPE '\\') AND EXISTS (SELECT 1 FROM entries e WHERE e.mint = c.mint) ORDER BY at DESC LIMIT 20").all(k, k, k),
+            wallets: db.prepare("SELECT address, name, image, last_trade_at FROM wallets WHERE removed = 0 AND (name LIKE ? ESCAPE '\\' OR address LIKE ? ESCAPE '\\') LIMIT 10").all(k, k),
+          });
+        }
         if (pathname === '/api/detail') {
           const d = await detail(String(searchParams.get('mint') || ''));
           return d ? send(res, 200, { status: status(), ...d }) : send(res, 404, { error: 'Koin ini belum pernah dibeli smart wallet.' });

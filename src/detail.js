@@ -14,6 +14,18 @@ export function position(e, price, complete = true) {
   return { usdIn: e.usd_in || null, usdOut: out, value, pnl, pnlPct: known ? (pnl / e.usd_in) * 100 : null, avg: e.usd_in > 0 && e.bought > 0 ? e.usd_in / e.bought : null, soldPct, closed: soldPct >= 99 };
 }
 
+// Trade smart wallet dengan untung terbesar 7 hari terakhir. Posisi yang masih dipegang hanya dihitung
+// kalau harganya segar dan koinnya bisa dijual; kalau tidak, untungnya cuma angka di atas kertas.
+export function topTrades(db, now = Date.now(), limit = 8) {
+  const unknown = new Set(db.prepare('SELECT DISTINCT wallet || mint k FROM trades WHERE usd IS NULL AND ts >= ?').all(now - 8 * 86400e3).map((r) => r.k));
+  return db.prepare(`SELECT e.*, w.name, w.image wimg, c.symbol, c.price, c.at, json_extract(c.snap, '$.imageUrl') image, json_extract(c.snap, '$.liquidityUsd') liq
+    FROM entries e JOIN wallets w ON w.address = e.wallet JOIN coins c ON c.mint = e.mint WHERE e.buy_ts >= ? AND e.usd_in >= 20 AND w.removed = 0`).all(now - 7 * 86400e3)
+    .map((e) => ({ e, p: position(e, e.price, !unknown.has(e.wallet + e.mint)) }))
+    .filter(({ e, p }) => p.pnl > 0 && (p.closed || (now - e.at < 600e3 && e.liq >= 1000)))
+    .sort((a, b) => b.p.pnl - a.p.pnl).slice(0, limit)
+    .map(({ e, p }) => ({ mint: e.mint, symbol: e.symbol, image: e.image || '', wallet: e.wallet, name: e.name, wimg: e.wimg, pnl: p.pnl, pct: p.pnlPct, closed: p.closed }));
+}
+
 export function createDetail(db, market) {
   let lastFresh = new Map();
   return async function detail(mint, now = Date.now()) {

@@ -6,7 +6,7 @@ import { createApp } from '../src/app.js';
 import { createWeb } from '../src/web.js';
 import { readTrades } from '../src/trades.js';
 import { settle } from '../src/market.js';
-import { position, createChart } from '../src/detail.js';
+import { position, createChart, topTrades } from '../src/detail.js';
 
 const W = ['A', 'B', 'C', 'D', 'E'].map((x) => x.repeat(40));
 const M = 'Koin1pump';
@@ -182,6 +182,16 @@ test('PnL: pegang, jual sebagian, dan token lama tidak dihitung', () => {
   assert.equal(position(b, null).pnl, null);
 });
 
+test('trade terbaik: untung nyata saja', async () => {
+  const { app, trade, prices, db } = setup();
+  await app.market.refreshSol();
+  trade(W[0], { tok: 1e5, sol: -1 }); trade(W[1], { tok: 1e5, sol: -1 }); trade(W[1], { tok: -1e5, sol: 1.5 });
+  prices[M] = snap(0.003); await app.market.refresh([M]);
+  assert.deepEqual(topTrades(db).map((t) => [t.name, Math.round(t.pnl)]), [['w0', 200], ['w1', 50]]);
+  prices[M] = snap(0.003, { liquidityUsd: 10 }); await app.market.refresh([M]);
+  assert.deepEqual(topTrades(db).map((t) => t.name), ['w1'], 'koin tanpa likuiditas: yang masih pegang tidak dihitung');
+});
+
 test('koin yang dibayar dengan token PUMP punya nilai dolar', () => {
   const t = tx(W[0], { tok: 1000 }); const P = 'pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn';
   t.meta.preTokenBalances.push({ owner: W[0], mint: P, uiTokenAmount: { uiAmount: 5000 } });
@@ -205,7 +215,7 @@ test('detail dan grafik: hanya koin yang dikenal, hasil disimpan sebentar', asyn
 test('web: semua halaman jalan, tombol ubah butuh PIN', async () => {
   const { app, db } = setup();
   const srv = createWeb(app).listen(0); const u = 'http://127.0.0.1:' + srv.address().port;
-  for (const p of ['/', '/jurnal', '/belajar', '/paper', '/wallet', '/unduh', '/api/koin', '/api/jurnal', '/api/belajar', '/api/paper', '/api/wallet']) assert.equal((await fetch(u + p)).status, 200, p);
+  for (const p of ['/', '/jurnal', '/belajar', '/paper', '/wallet', '/unduh', '/api/koin', '/api/jurnal', '/api/belajar', '/api/paper', '/api/wallet', '/api/cari?q=%25']) assert.equal((await fetch(u + p)).status, 200, p);
   const h = await (await fetch(u + '/')).text();
   assert.match(h, /awal=\{"status"/, 'halaman membawa datanya sendiri');
   assert.equal((await fetch(u + '/')).headers.get('content-encoding'), 'gzip');
