@@ -16,7 +16,7 @@ const tx = (o, { tok = 0, sol = 0, slot = 1, ts = Date.now(), mint = M } = {}) =
 
 function setup({ answers = [], prices = {}, rules = {}, live } = {}) {
   const cfg = structuredClone(config);
-  cfg.rules = { ...cfg.rules, auto: false, dailyLossUsd: 100, solo: { ...cfg.rules.solo, minBuyUsd: 200, minHoldMs: 3e5, maxOpen: 5, maxPremiumPct: 15, minLiquidityUsd: 15000 }, bersama: { maxPremiumPct: 30 }, ...rules };
+  cfg.rules = { ...cfg.rules, auto: false, dailyLossUsd: 100, solo: { ...cfg.rules.solo, minBuyUsd: 200, minHoldMs: 3e5, maxOpen: 5, dropAfter: 5, maxPremiumPct: 15, minLiquidityUsd: 15000 }, bersama: { maxPremiumPct: 30 }, ...rules };
   cfg.haiku.apiKey = 'uji'; cfg.adminPin = '1234'; cfg.walletSource = '';
   const db = openDb(':memory:');
   const asked = [];
@@ -176,6 +176,14 @@ test('membaca kolam PumpSwap', async () => {
   assert.ok(Math.abs(r.priceUsd - 0.01) < 1e-12, '(90 + 10 virtual) / 1 juta x $100'); assert.equal(r.liquidityUsd, 18000); assert.ok(Math.abs(r.marketCapUsd - 1e7) < 1e-3);
   await live(s); assert.equal(n, 3, 'alamat vault hanya dicari sekali');
   quote = 0.1; assert.equal((await live(s)).get(mint).rugged, true);
+});
+
+test('blacklist baru setelah 10 kali diikuti', () => {
+  const { app, db } = setup({ rules: { solo: { ...config.rules.solo } } });
+  const kalah = (i) => db.prepare("INSERT INTO positions (mint, wallets, size, proceeds, status, closed_at, jalur, opened_at) VALUES (?, ?, 25, 17, 'closed', 2, 'solo', 1)").run('z' + i, JSON.stringify([W[0]]));
+  for (let i = 0; i < 9; i++) kalah(i);
+  assert.deepEqual(app.wallets.blacklist(), []);
+  kalah(9); assert.deepEqual(app.wallets.blacklist(), [W[0]]);
 });
 
 test('pengaman: wallet yang merugikan, batas posisi, dan rugi harian', async () => {
