@@ -20,8 +20,7 @@ export function createPaper(db, cfg, signals) {
     return inTx(db, () => {
       const have = cash();
       if (!size || have < size) return 'saldo tidak cukup';
-      // Harga DexScreener bisa tertinggal ±30 detik. Kalau pembeliannya baru saja terjadi, pakai harga beli mereka
-      // bila lebih tinggi, ditambah dampak pembelian kita di kolam yang tipis, supaya hasilnya tidak terlalu indah.
+      // Harga blockchain saat ini, dan tidak pernah lebih murah dari harga beli mereka kalau baru saja terjadi, ditambah dampak pembelian kita di kolam yang tipis, supaya hasilnya tidak terlalu indah.
       const theirs = voices.filter((v) => v.price > 0 && now - (v.lastBuy || v.at) < 120e3).map((v) => v.price);
       const base = Math.max(coin.price, ...theirs);
       const entry = base * (1 + c.costPct / 100 + impact(size, coin.snap?.liquidityUsd));
@@ -58,7 +57,7 @@ export function createPaper(db, cfg, signals) {
 
   function view() {
     const list = db.prepare("SELECT * FROM positions ORDER BY status = 'open' DESC, COALESCE(closed_at, opened_at) DESC LIMIT 300").all().map((p) => {
-      const value = p.status === 'open' ? p.tokens * net(p.last) : p.proceeds;
+      const value = p.status === 'open' ? p.tokens * net(p.last) : p.status === 'batal' ? p.size : p.proceeds;
       return { ...p, value, pnl: value - p.size, pnlPct: (value / p.size - 1) * 100, peakPct: (net(p.peak) / p.entry - 1) * 100 };
     });
     const acc = db.prepare('SELECT * FROM account').get();

@@ -1,6 +1,6 @@
 // Merangkai semuanya: pemindai -> suara -> Haiku -> paper trade -> hasil -> belajar
 import { config as base } from './config.js';
-import { openDb, parse } from './db.js';
+import { openDb, parse, getMeta, setMeta } from './db.js';
 import { createRpc } from './rpc.js';
 import { createScanner } from './scanner.js';
 import { createWallets } from './wallets.js';
@@ -8,14 +8,15 @@ import { createSignals } from './signals.js';
 import { createMarket } from './market.js';
 import { createHaiku } from './haiku.js';
 import { createPaper } from './paper.js';
+import { createLive } from './live.js';
 import { createDetail, createChart } from './detail.js';
 
-export function createApp({ cfg = base, db = openDb(cfg.dbPath), fetchImpl = fetch, fetchSnaps, log = (...a) => console.log(new Date().toISOString(), ...a) } = {}) {
+export function createApp({ live, cfg = base, db = openDb(cfg.dbPath), fetchImpl = fetch, fetchSnaps, log = (...a) => console.log(new Date().toISOString(), ...a) } = {}) {
   const wallets = createWallets(db, cfg, { fetchImpl, log });
   const signals = createSignals(db, cfg, wallets);
   const paper = createPaper(db, cfg, signals);
-  const market = createMarket(db, cfg, { fetchSnaps, onPrice: (m, p, s, now) => { const why = paper.onPrice(m, p, s, now); if (why) log(`[PAPER] ${s.symbol} keluar: ${why}`); } });
   const rpc = createRpc(db, cfg.rpc, { fetchImpl });
+  const market = createMarket(db, cfg, { fetchSnaps, live: live || createLive(rpc), log, onPrice: (m, p, s, now) => { const why = paper.onPrice(m, p, s, now); if (why) log(`[PAPER] ${s.symbol} keluar: ${why}`); } });
   const scanner = createScanner(db, cfg, rpc, { solUsd: market.solUsd, pumpUsd: market.pumpUsd, log });
   const haiku = createHaiku(db, cfg, { fetchImpl, log, onDecision: (j, coin, v) => {
     if (!cfg.rules.auto) return j.action === 'beli' ? paper.open(j, coin, v) : '';
@@ -36,7 +37,8 @@ export function createApp({ cfg = base, db = openDb(cfg.dbPath), fetchImpl = fet
     const open = db.prepare("SELECT mint FROM positions WHERE status = 'open'").all().map((r) => r.mint);
     const mints = [...new Set([...open, ...cand.map((c) => c.mint), ...board.slice(0, 90).map((c) => c.mint)])];
     if (!mints.length) return;
-    await market.refresh(mints);
+    const soon = cand.filter((c) => now - Math.max(...c.voices.counted.map((v) => v.lastBuy)) < cfg.rules.solo.maxAgeMs || c.voices.n > 1).map((c) => c.mint);
+    await market.refresh(mints, now, [...open, ...soon]);
     for (const c of cand) {
       if (!cfg.rules.auto && (!haiku.wants(c.mint, c.voices.n) || haiku.over())) continue;
       const row = db.prepare('SELECT * FROM coins WHERE mint = ?').get(c.mint);
@@ -45,6 +47,7 @@ export function createApp({ cfg = base, db = openDb(cfg.dbPath), fetchImpl = fet
       const v = signals.voicesOf(c.mint);
       const { jalur, why } = signals.route({ ...row, snap }, v);
       if (why) continue;
+      if (!snap.live) continue; // tanpa harga blockchain, harga masuknya tidak bisa dipercaya: coba lagi 15 detik kemudian
       if (cfg.rules.auto) {
         const names = v.counted.map((x) => x.name).join(', ');
         const no = paper.open({ mint: c.mint, id: null, label: signals.cap(v.n), jalur, reason: `Ikut otomatis: ${names} masuk.` }, { ...row, snap }, v.counted);
@@ -62,7 +65,21 @@ export function createApp({ cfg = base, db = openDb(cfg.dbPath), fetchImpl = fet
     return go;
   };
 
+  // Koreksi sekali: data sebelum harga blockchain dipakai. Harga awalnya bisa harga SEBELUM smart wallet membeli,
+  // jadi hasilnya tidak boleh dipakai menilai wallet maupun Haiku. Catatannya tetap ada, hanya tidak dihitung.
+  function fixStale() {
+    if (getMeta(db, 'koreksi-harga')) return;
+    db.exec("UPDATE entries SET outcome = 'telat' WHERE COALESCE(outcome, '') != 'telat'; UPDATE journal SET outcome = 'batal' WHERE COALESCE(outcome, '') != 'batal'");
+    for (const p of db.prepare("SELECT * FROM positions WHERE status = 'closed'").all()) {
+      db.prepare('UPDATE account SET cash = cash - ? + ?').run(p.proceeds, p.size);
+      db.prepare("UPDATE positions SET status = 'batal', exit_reason = ? WHERE id = ?").run(`Dibatalkan: harga masuk tidak nyata (tadinya tercatat ${Math.round((p.proceeds / p.size - 1) * 100)}%)`, p.id);
+    }
+    setMeta(db, 'koreksi-harga', Date.now());
+    log('[KOREKSI] data harga lama dikeluarkan dari hitungan');
+  }
+
   async function start() {
+    fixStale();
     wallets.seed();
     wallets.sync();
     try { await market.refreshSol(); } catch {}
@@ -83,5 +100,5 @@ export function createApp({ cfg = base, db = openDb(cfg.dbPath), fetchImpl = fet
   }
   const detail = createDetail(db, market);
   const chart = createChart(db, fetchImpl);
-  return { detail, chart, cfg, db, wallets, signals, paper, market, rpc, scanner, haiku, hot, start };
+  return { detail, chart, cfg, db, wallets, signals, paper, market, rpc, scanner, haiku, hot, start, fixStale };
 }

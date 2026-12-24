@@ -102,7 +102,7 @@ export function createScanner(db, cfg, rpc, { solUsd = () => 0, pumpUsd = () => 
   // Irama: kuota harian dibagi rata, supaya tidak habis di pagi hari
   function start() {
     const pollGap = 86400e3 / (cfg.rpc.perDay * cfg.rpc.pollShare);
-    const perMs = (cfg.rpc.perDay * (1 - cfg.rpc.pollShare)) / 86400e3;
+    const perMs = (cfg.rpc.perDay * cfg.rpc.readShare) / 86400e3;
     let tokens = 200, last = now(), nextAt = 0, nextRead = 0, polling = false, reading = false;
     return setInterval(async () => {
       const t = now();

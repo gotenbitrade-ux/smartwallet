@@ -14,7 +14,7 @@ const snap = (price, o = {}) => ({ symbol: 'KOIN', name: 'Koin Uji', priceUsd: p
 const tx = (o, { tok = 0, sol = 0, slot = 1, ts = Date.now(), mint = M } = {}) => ({ slot, blockTime: Math.floor(ts / 1000), transaction: { message: { accountKeys: [{ pubkey: o }] } },
   meta: { err: null, preBalances: [100e9], postBalances: [100e9 + sol * 1e9], preTokenBalances: [{ owner: o, mint, uiTokenAmount: { uiAmountString: '5000000' } }], postTokenBalances: [{ owner: o, mint, uiTokenAmount: { uiAmountString: String(5000000 + tok) } }] } });
 
-function setup({ answers = [], prices = {}, rules = {} } = {}) {
+function setup({ answers = [], prices = {}, rules = {}, live } = {}) {
   const cfg = structuredClone(config);
   cfg.rules = { ...cfg.rules, auto: false, solo: { ...cfg.rules.solo, minBuyUsd: 200, maxOpen: 5, maxPremiumPct: 15, minLiquidityUsd: 15000 }, bersama: { maxPremiumPct: 30 }, ...rules };
   cfg.haiku.apiKey = 'uji'; cfg.adminPin = '1234'; cfg.walletSource = '';
@@ -26,7 +26,7 @@ function setup({ answers = [], prices = {}, rules = {} } = {}) {
     return { ok: true, status: 200, json: async () => ({ usage: { input_tokens: 1000, output_tokens: 100 }, content: [{ type: 'text', text: JSON.stringify(answers.shift() || { keputusan: 'tidak', label: 'lemah', alasan: 'x' }) }] }) };
   };
   const fetchSnaps = async (ms) => ({ snapshots: new Map(ms.filter((m) => prices[m]).map((m) => [m, prices[m]])), errors: 0 });
-  const app = createApp({ cfg, db, fetchImpl, fetchSnaps, log: () => {} });
+  const app = createApp({ cfg, db, fetchImpl, fetchSnaps, live: live || (async (m) => new Map([...m].map(([k, s]) => [k, { ...s, live: true }]))), log: () => {} });
   app.wallets.addMany(W.map((address, i) => ({ address, name: 'w' + i })));
   let n = 0;
   const trade = (w, o) => app.scanner.record({ sig: 's' + n++, wallet: w, ts: Date.now() }, tx(w, o));
@@ -143,6 +143,38 @@ test('tanpa batas posisi: berhenti hanya kalau saldo habis', async () => {
   for (let i = 0; i < 45; i++) { const m = 'K' + i + 'pump'; a.prices[m] = snap(0.001); a.trade(W[i % 5], { tok: 1e5, sol: -1, mint: m, slot: i * 10 }); }
   await a.app.hot(); await settleQueue();
   assert.equal(a.app.paper.view().summary.open, 40); assert.equal(a.app.paper.view().summary.cash, 0);
+});
+
+test('harga blockchain dipakai, bukan DexScreener yang tertinggal', async () => {
+  const rules = { auto: true, solo: { ...config.rules.solo }, bersama: { ...config.rules.bersama } };
+  let chain = 0.004;
+  const live = async (m) => { if (!chain) throw new Error('mati'); return new Map([...m].map(([k, s]) => [k, { ...s, live: true, priceUsd: chain }])); };
+  const a = setup({ rules, live }); await a.app.market.refreshSol(); a.prices[M] = snap(0.001);
+  a.trade(W[0], { tok: 1e5, sol: -1 }); await a.app.hot(); await settleQueue();
+  assert.ok(a.app.paper.view().list[0].entry > 0.004);
+  assert.equal(a.db.prepare('SELECT p0 FROM entries').get().p0, 0.004);
+  await a.app.market.refresh([M]); assert.equal(a.app.paper.view().list[0].status, 'open', 'harga DexScreener tidak memicu jual');
+  chain = 0.007; await a.app.hot(); assert.equal(a.app.paper.view().list[0].status, 'closed');
+  // blockchain tidak terbaca: tidak masuk sama sekali
+  chain = 0; const b = setup({ rules, live }); await b.app.market.refreshSol(); b.prices[M] = snap(0.001);
+  b.trade(W[0], { tok: 1e5, sol: -1 }); await b.app.hot(); assert.equal(b.app.paper.view().list.length, 0);
+  // koreksi data lama: uang palsu ditarik, catatan tetap ada, hanya sekali
+  const before = a.app.paper.view().summary.cash; assert.ok(before > 1000);
+  a.app.fixStale(); a.app.fixStale();
+  const v = a.app.paper.view(); assert.equal(v.summary.cash, 1000); assert.equal(v.summary.closed, 0); assert.equal(v.list[0].status, 'batal');
+});
+
+test('membaca kolam PumpSwap', async () => {
+  const { createLive } = await import('../src/live.js'); const { PUMPSWAP_PROGRAM, parsePool } = await import('../src/pool.js');
+  const buf = Buffer.alloc(261, 7); buf.writeBigInt64LE(0n, 253); buf.writeBigUInt64LE(10n * 10n ** 9n, 245); const b64 = buf.toString('base64'); const mint = parsePool(b64).baseMint;
+  const amt = (x, d) => ({ data: { parsed: { info: { tokenAmount: { uiAmountString: String(x), decimals: d } } } } });
+  let n = 0, quote = 90;
+  const live = createLive({ call: async (m, [keys, o]) => { n++; return { value: o.encoding === 'base64' ? [{ owner: PUMPSWAP_PROGRAM, data: [b64] }] : [amt(1e6, 6), amt(quote, 9), { data: [b64] }] }; } });
+  const s = new Map([[mint, snap(0.005, { pairAddress: 'P', quoteUsd: 100 })]]);
+  const r = (await live(s)).get(mint);
+  assert.ok(Math.abs(r.priceUsd - 0.01) < 1e-12, '(90 + 10 virtual) / 1 juta x $100'); assert.equal(r.liquidityUsd, 18000); assert.ok(Math.abs(r.marketCapUsd - 1e7) < 1e-3);
+  await live(s); assert.equal(n, 3, 'alamat vault hanya dicari sekali');
+  quote = 0.1; assert.equal((await live(s)).get(mint).rugged, true);
 });
 
 test('pengaman: wallet yang merugikan, batas posisi, dan rugi harian', async () => {

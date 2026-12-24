@@ -14,7 +14,7 @@ export const config = {
 
   rpc: {
     perDay: Number(process.env.RPC_DAILY || 30000), // batas panggilan RPC per hari (paket gratis)
-    pollShare: 0.55, // porsi untuk mengecek transaksi baru; sisanya untuk membaca isi transaksi
+    pollShare: 0.5, readShare: 0.3, // cek transaksi baru, baca isi transaksi; sisanya untuk harga langsung dari blockchain
     burst: 600, // tabungan maksimal untuk membaca transaksi saat ramai
     queueMax: 3000,
   },
