@@ -14,6 +14,7 @@ export function createSignals(db, cfg, wallets) {
       const soldPct = r.bought > 0 ? Math.min(100, (r.sold / r.bought) * 100) : 0;
       let skip = '';
       if (r.status === 'ramai') skip = 'terlalu ramai';
+      else if (r.status === 'blacklist') skip = 'blacklist';
       else if (r.usd_in > 0 && r.usd_in < s.minBuyUsd) skip = 'receh';
       else if (r.status !== 'inti' && !trial) skip = 'cadangan';
       return { wallet: r.wallet, name: r.name, image: r.image, status: r.status, at: r.buy_ts, lastBuy: r.last_buy || r.buy_ts, slot: r.slot, usd: r.usd_in, price: r.usd_in > 0 && r.bought > 0 ? r.usd_in / r.bought : null,
@@ -52,11 +53,7 @@ export function createSignals(db, cfg, wallets) {
     return '';
   }
 
-  // Catatan mengikuti satu wallet di Jalur 1
-  function followed(wallet) {
-    const r = db.prepare("SELECT COUNT(*) n, COALESCE(SUM(proceeds - size), 0) pnl FROM positions WHERE jalur = 'solo' AND status = 'closed' AND wallets = ?").get(JSON.stringify([wallet]));
-    return { n: r.n, pnl: r.pnl, dropped: r.n >= cfg.rules.solo.dropAfter && r.pnl < 0 };
-  }
+  const followed = wallets.followed;
 
   // Jalur masuk untuk satu koin. why = '' berarti semua syarat lolos dan Haiku boleh ditanya.
   function route(coin, v, now = Date.now()) {

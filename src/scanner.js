@@ -4,7 +4,8 @@ import { tx as inTx } from './tx.js';
 
 export function createScanner(db, cfg, rpc, { solUsd = () => 0, pumpUsd = () => 0, log = console.log, now = Date.now } = {}) {
   const q = {
-    due: db.prepare('SELECT * FROM wallets WHERE removed = 0 AND next_poll <= ? ORDER BY next_poll LIMIT 1'),
+    due: db.prepare(`SELECT * FROM wallets w WHERE removed = 0 AND next_poll <= ? AND (status != 'blacklist' OR EXISTS
+      (SELECT 1 FROM positions p, json_each(p.wallets) j WHERE p.status = 'open' AND j.value = w.address)) ORDER BY next_poll LIMIT 1`),
     polled: db.prepare('UPDATE wallets SET last_sig = ?, last_poll = ?, next_poll = ?, tx_day = COALESCE(?, tx_day), error = NULL WHERE address = ?'),
     fail: db.prepare('UPDATE wallets SET next_poll = ?, error = ? WHERE address = ?'),
     status: db.prepare('UPDATE wallets SET status = ?, why = ? WHERE address = ?'),
@@ -46,7 +47,7 @@ export function createScanner(db, cfg, rpc, { solUsd = () => 0, pumpUsd = () => 
         perDay = good / span;
       } else if (!measure && good >= 200) perDay = good / (Math.max(t - w.last_poll, 60e3) / 86400e3);
       const top = sigs[0]?.signature || w.last_sig;
-      if (perDay > cfg.busyTxPerDay) {
+      if (perDay > cfg.busyTxPerDay && w.status !== 'blacklist') {
         q.status.run('ramai', `±${Math.round(perDay)} transaksi/hari: bot atau kebanjiran spam`, w.address);
         q.dropWallet.run(w.address);
         q.polled.run(top, t, t + cfg.poll.busy, perDay, w.address);

@@ -99,6 +99,23 @@ test('jalur 1: tiap syarat menahan, yang lolos masuk $25 dan ikut keluar', async
   assert.equal(a.app.paper.view().jalur.solo.n, 1);
 });
 
+test('tambah wallet: baru, dobel, pernah dihapus, blacklist, dan salah tempel', () => {
+  const { app, db } = setup();
+  const A = '9BMzTpSo4URse1oN666pmexhdjpU1vA5p7LtroCFQdLU';
+  const { look, addOne, remove } = app.wallets;
+  assert.equal(look(A).kind, 'baru');
+  assert.equal(addOne(' https://solscan.io/account/' + A + '?x=1 ', '  Budi  Uji ').name, 'Budi Uji');
+  assert.equal(look(A).kind, 'ada'); assert.match(addOne(A).error, /sudah dipantau/);
+  remove(A); assert.equal(look(A).kind, 'pernah'); assert.equal(addOne(A).name, 'Budi Uji');
+  db.prepare("UPDATE wallets SET status = 'blacklist', why = 'diikuti 5 kali, total rugi $20', blacklist_at = 5 WHERE address = ?").run(A);
+  remove(A);
+  assert.equal(look(A).kind, 'blacklist', 'tetap dikenali walau sudah dihapus'); assert.match(addOne(A).error, /blacklist: diikuti 5 kali/);
+  assert.equal(look('https://pump.fun/profile/aurelius').kind, 'salah');
+  assert.match(look('5b5prUum7FHfEhbsAkv2Y5SLxNu8xsg9p6PNhJ2kpump').text, /koin/);
+  assert.equal(look('abc').ok, false);
+  assert.equal(JSON.parse(JSON.stringify(app.wallets.addMany([{ address: A, name: 'x' }]))), 0);
+});
+
 test('pengaman: wallet yang merugikan, batas posisi, dan rugi harian', async () => {
   const { app, trade, prices, db } = setup();
   await app.market.refreshSol(); prices[M] = snap(0.001); trade(W[0], { tok: 3e5, sol: -3 }); await app.market.refresh([M]);
@@ -108,7 +125,12 @@ test('pengaman: wallet yang merugikan, batas posisi, dan rugi harian', async () 
   for (let i = 0; i < 5; i++) pos('o' + i, 'open', null);
   assert.match(why(), /5 posisi/); db.exec('DELETE FROM positions');
   for (let i = 0; i < 5; i++) pos('r' + i, 'closed', 20, W[0]);
-  assert.match(why(), /berhenti diikuti/); db.exec('DELETE FROM positions');
+  assert.match(why(), /berhenti diikuti/);
+  assert.deepEqual(app.wallets.blacklist(), [W[0]]);
+  assert.equal(app.signals.voicesOf(M).list[0].skip, 'blacklist');
+  app.wallets.refresh(); assert.equal(db.prepare('SELECT status s FROM wallets WHERE address = ?').get(W[0]).s, 'blacklist', 'tetap setelah rapor dihitung ulang');
+  assert.equal(app.wallets.release(W[0]), true); assert.deepEqual(app.wallets.blacklist(), [], 'hitungan mulai dari nol lagi');
+  db.exec('DELETE FROM positions');
   for (let i = 0; i < 5; i++) pos('h' + i, 'closed', 4);
   assert.match(why(), /sampai besok/);
 });

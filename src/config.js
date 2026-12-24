@@ -10,6 +10,7 @@ export const config = {
   // Daftar wallet dikumpulkan pemilik di MEME INTELLIGENCE. Hanya DIBACA, tidak pernah diubah dari sini.
   walletSource: process.env.WALLET_SOURCE ?? 'https://memesdetection.shop/api/smart',
   walletSyncMs: HOUR,
+  maxWallets: 120, // di atas ini kuota RPC gratis tidak cukup untuk mengecek semuanya dengan cepat
 
   rpc: {
     perDay: Number(process.env.RPC_DAILY || 30000), // batas panggilan RPC per hari (paket gratis)
@@ -35,7 +36,7 @@ export const config = {
   // ATURAN MASUK (disetujui pemilik 24 Des 2026). Semua syarat wajib lolos sebelum Haiku ditanya.
   rules: {
     // Jalur 1: ikut satu wallet
-    solo: { minBuyUsd: 200, maxAgeMs: 10 * MIN, maxPremiumPct: 15, minLiquidityUsd: 15000, minHoldMs: 5 * MIN, maxOpen: 5, dropAfter: 5 },
+    solo: { minBuyUsd: 200, maxAgeMs: 10 * MIN, maxPremiumPct: 15, minLiquidityUsd: 15000, minHoldMs: 5 * MIN, maxOpen: 5, dropAfter: 5 }, // rugi total setelah sekian kali diikuti = masuk blacklist
     // Jalur 2: dua wallet atau lebih
     bersama: { maxPremiumPct: 30 },
     dailyLossUsd: 100, // rugi sebanyak ini dalam sehari (WIB) = tidak membuka posisi sampai besok

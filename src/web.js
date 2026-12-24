@@ -19,7 +19,7 @@ export function createWeb(app) {
   const views = {
     koin: () => ({ windowMs: cfg.signal.windowMs, saldo: paper.view().summary, top: topTrades(db), coins: signals.board().slice(0, 80).map((c) => ({
       mint: c.mint, symbol: c.symbol, name: c.name, mcap: c.mcap, pc1h: c.snap?.priceChange1h ?? null, liq: c.snap?.liquidityUsd ?? null, vol: c.snap?.volume24hUsd ?? null, born: c.snap?.pairCreatedAt || null, image: c.snap?.imageUrl || '', url: c.snap?.pairUrl || '', n: c.voices.n, cap: c.cap, blocked: c.blocked, voices: c.voices.list.map(slim), haiku: lastOf.get(c.mint) || null })) }),
-    wallet: () => ({ core: cfg.core, wallets: db.prepare("SELECT address, name, image, x, status, why, report, last_trade_at, last_poll, error FROM wallets WHERE removed = 0 ORDER BY status = 'inti' DESC, status = 'ramai', last_trade_at DESC").all().map((w) => ({ ...w, report: parse(w.report) })) }),
+    wallet: () => ({ core: cfg.core, solo: cfg.rules.solo, wallets: db.prepare("SELECT address, name, image, x, status, why, blacklist_at, report, last_trade_at, last_poll, error FROM wallets WHERE removed = 0 ORDER BY status = 'inti' DESC, status = 'blacklist', status = 'ramai', last_trade_at DESC").all().map((w) => ({ ...w, report: parse(w.report) })) }),
     jurnal: () => ({ rows: db.prepare('SELECT id, mint, (SELECT json_extract(snap, \'$.imageUrl\') FROM coins c WHERE c.mint = journal.mint) image, symbol, name, at, voices, action, label, reason, flags, invalid, p0, mcap, peak, outcome FROM journal ORDER BY id DESC LIMIT 200').all().map((j) => ({ ...j, flags: parse(j.flags, []) })) }),
     belajar: () => ({ stats: haiku.stats(), usage: haiku.usage(), model: cfg.haiku.model, cfg: { minSamples: cfg.haiku.minSamples, trial: cfg.haiku.lessonTrial, evalAt: cfg.haiku.evalAt },
       lessons: db.prepare("SELECT * FROM lessons ORDER BY status = 'dibuang', id DESC").all(), reports: db.prepare('SELECT day, summary FROM reports ORDER BY day DESC LIMIT 14').all() }),
@@ -29,7 +29,7 @@ export function createWeb(app) {
   const aturan = (mint) => { const c = db.prepare('SELECT * FROM coins WHERE mint = ?').get(mint); return signals.route({ ...c, snap: parse(c?.snap) }, signals.voicesOf(mint)); };
   const status = () => ({
     haiku: !haiku.enabled ? 'mati' : haiku.trouble() ? 'gagal' : haiku.over() ? 'batas' : 'aktif', rpc: rpc.stats(), trial: wallets.trial(), trialUntil: cfg.core.trialUntil, core: wallets.coreCount(),
-    wallets: db.prepare('SELECT COUNT(*) n FROM wallets WHERE removed = 0').get().n, checked: db.prepare('SELECT COUNT(*) n FROM wallets WHERE removed = 0 AND last_poll > 0').get().n,
+    wallets: db.prepare("SELECT COUNT(*) n FROM wallets WHERE removed = 0 AND status != 'blacklist'").get().n, checked: db.prepare('SELECT COUNT(*) n FROM wallets WHERE removed = 0 AND last_poll > 0').get().n,
     lastPoll: db.prepare('SELECT MAX(last_poll) t FROM wallets').get().t || 0, canEdit: !!cfg.adminPin,
   });
 
@@ -69,6 +69,7 @@ export function createWeb(app) {
         if (mint) { const d = await detail(mint); return send(res, 200, page(d && { status: status(), aturan: aturan(mint), ...d }), 'text/html; charset=utf-8'); }
         if (pathname === '/huruf.woff2') return send(res, 200, font, 'font/woff2', { 'cache-control': 'public, max-age=31536000, immutable' });
         if (pathname === '/sehat') return send(res, 200, 'ok', 'text/plain');
+        if (pathname === '/api/cek-wallet') return send(res, 200, wallets.look(String(searchParams.get('a') || '').slice(0, 300)));
         if (pathname === '/api/cari') {
           const k = '%' + String(searchParams.get('q') || '').trim().slice(0, 50).replace(/[\\%_]/g, '\\$&') + '%';
           if (k.length < 3) return send(res, 200, { coins: [], wallets: [] });
@@ -96,6 +97,8 @@ export function createWeb(app) {
         const b = await readBody(req);
         memo.clear();
         if (!pinOk(b.pin)) return send(res, 403, { error: cfg.adminPin ? 'PIN salah.' : 'ADMIN_PIN belum dipasang di server.' });
+        if (b.aksi === 'tambah-wallet') { const r = wallets.addOne(String(b.id || '').slice(0, 300), b.nama); return send(res, r.error ? 400 : 200, r); }
+        if (b.aksi === 'buka-blacklist') return send(res, 200, { ok: wallets.release(String(b.id || '')) });
         if (b.aksi === 'hapus-wallet') return send(res, 200, { ok: wallets.remove(String(b.id || '')) });
         if (b.aksi === 'buang-pelajaran') return send(res, 200, { ok: db.prepare("UPDATE lessons SET status = 'dibuang', note = 'Dibuang pemilik' WHERE id = ?").run(Number(b.id) || 0).changes > 0 });
         return send(res, 400, { error: 'Aksi tidak dikenal.' });

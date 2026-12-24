@@ -22,6 +22,7 @@ export function createApp({ cfg = base, db = openDb(cfg.dbPath), fetchImpl = fet
   // Koin ramai suara: segarkan harga, lalu tanya Haiku
   async function hot() {
     const now = Date.now();
+    wallets.blacklist(now);
     // Wallet yang sedang diikuti dicek lebih sering, supaya kalau mereka jual, Haiku cepat ikut keluar
     db.prepare(`UPDATE wallets SET next_poll = MIN(next_poll, last_poll + ?) WHERE status != 'ramai' AND error IS NULL AND address IN
       (SELECT j.value FROM positions p, json_each(p.wallets) j WHERE p.status = 'open')`).run(cfg.poll.held);
