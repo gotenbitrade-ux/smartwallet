@@ -68,6 +68,7 @@ export function distance(a, b) {
 export function createHaiku(db, cfg, { fetchImpl = fetch, log = console.log, onBuy = () => '' } = {}) {
   const h = cfg.haiku;
   const enabled = !!h.apiKey;
+  let trouble = '';
   let chain = Promise.resolve();
   const line = (fn) => { const p = chain.then(fn); chain = p.catch(() => {}); return p; };
   const logUse = db.prepare('INSERT INTO usage VALUES (?, ?, ?, ?, ?, ?)');
@@ -97,6 +98,7 @@ export function createHaiku(db, cfg, { fetchImpl = fetch, log = console.log, onB
       err = String(e?.message || e).slice(0, 200);
       throw e;
     } finally {
+      if (kind !== 'cek') trouble = err && /HTTP (400|401|403|404)/.test(err) ? err : '';
       logUse.run(Date.now(), kind, tin, tout, (tin * h.priceInPerM + tout * h.priceOutPerM) / 1e6, err);
     }
   }
@@ -202,5 +204,10 @@ export function createHaiku(db, cfg, { fetchImpl = fetch, log = console.log, onB
     log(`[HAIKU] evaluasi ${day} selesai`);
     return day;
   }
-  return { enabled, wants, judge, evaluate, testLessons, stats, usage, over, liveLessons, similar };
+  // Tes sekali saat server menyala: apakah key diterima, modelnya ada, dan kreditnya cukup?
+  async function check() {
+    if (!enabled) return false;
+    try { await line(() => ask('cek', 'Jawab hanya dengan JSON {"ok":true}', { tes: true }, 50)); trouble = ''; log('[HAIKU] tes sambungan berhasil'); return true; } catch (e) { trouble = e.message; log('[HAIKU] tes sambungan GAGAL:', e.message); return false; }
+  }
+  return { enabled, check, trouble: () => trouble, wants, judge, evaluate, testLessons, stats, usage, over, liveLessons, similar };
 }

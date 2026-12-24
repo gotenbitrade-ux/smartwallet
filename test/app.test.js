@@ -242,6 +242,14 @@ test('detail dan grafik: hanya koin yang dikenal, hasil disimpan sebentar', asyn
   assert.equal(n, 1); assert.equal(await g(M, 'constructor'), null);
 });
 
+test('tes sambungan Haiku', async () => {
+  const { app } = setup({ answers: [{ ok: true }] });
+  assert.equal(await app.haiku.check(), true); assert.equal(app.haiku.trouble(), '');
+  const { createHaiku } = await import('../src/haiku.js');
+  const h = createHaiku(app.db, app.cfg, { log: () => {}, fetchImpl: async () => ({ ok: false, status: 401, json: async () => ({ error: { message: 'invalid x-api-key' } }) }) });
+  assert.equal(await h.check(), false); assert.match(h.trouble(), /401/);
+});
+
 test('web: semua halaman jalan, tombol ubah butuh PIN', async () => {
   const { app, db } = setup();
   const srv = createWeb(app).listen(0); const u = 'http://127.0.0.1:' + srv.address().port;

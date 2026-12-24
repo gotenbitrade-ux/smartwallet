@@ -28,7 +28,7 @@ export function createWeb(app) {
   // Kenapa koin ini (belum) boleh dinilai Haiku
   const aturan = (mint) => { const c = db.prepare('SELECT * FROM coins WHERE mint = ?').get(mint); return signals.route({ ...c, snap: parse(c?.snap) }, signals.voicesOf(mint)); };
   const status = () => ({
-    haiku: !haiku.enabled ? 'mati' : haiku.over() ? 'batas' : 'aktif', rpc: rpc.stats(), trial: wallets.trial(), trialUntil: cfg.core.trialUntil, core: wallets.coreCount(),
+    haiku: !haiku.enabled ? 'mati' : haiku.trouble() ? 'gagal' : haiku.over() ? 'batas' : 'aktif', rpc: rpc.stats(), trial: wallets.trial(), trialUntil: cfg.core.trialUntil, core: wallets.coreCount(),
     wallets: db.prepare('SELECT COUNT(*) n FROM wallets WHERE removed = 0').get().n, checked: db.prepare('SELECT COUNT(*) n FROM wallets WHERE removed = 0 AND last_poll > 0').get().n,
     lastPoll: db.prepare('SELECT MAX(last_poll) t FROM wallets').get().t || 0, canEdit: !!cfg.adminPin,
   });

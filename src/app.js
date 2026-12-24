@@ -66,6 +66,7 @@ export function createApp({ cfg = base, db = openDb(cfg.dbPath), fetchImpl = fet
     }, 10 * 60e3);
     // Denyut tiap 10 menit di log server, supaya gangguan mudah dilacak
     setInterval(() => { const n = (s) => db.prepare(s).get().n; log(`[DENYUT] rpc ${rpc.stats().used} · dicek ${n('SELECT COUNT(*) n FROM wallets WHERE removed = 0 AND last_poll > 0')} · gagal ${n('SELECT COUNT(*) n FROM wallets WHERE error IS NOT NULL')} · ramai ${n("SELECT COUNT(*) n FROM wallets WHERE status = 'ramai'")} · antre ${n('SELECT COUNT(*) n FROM queue')} · transaksi ${n('SELECT COUNT(*) n FROM trades')} · jurnal ${n('SELECT COUNT(*) n FROM journal')}`); }, 10 * 60e3);
+    haiku.check();
     log(`jalan · Haiku ${haiku.enabled ? 'aktif' : 'BELUM aktif (ANTHROPIC_API_KEY kosong)'}`);
   }
   const detail = createDetail(db, market);

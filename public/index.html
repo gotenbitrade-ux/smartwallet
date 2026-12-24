@@ -15,7 +15,7 @@ a{color:var(--blue);text-underline-offset:3px}p{margin:0}b{font-weight:650}small
 /* kepala */
 .bar{border-bottom:1px solid var(--line)}.bar .w{display:flex;align-items:center;gap:10px;height:56px}
 .mark{width:28px;height:28px;flex:none}.brand{font-weight:700;font-size:17px;letter-spacing:-.01em}
-.live{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:14px;color:var(--dim)}.live:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--dim)}.live.aktif:before{background:var(--up)}.live.batas:before,.live.putus:before{background:var(--warn)}
+.live{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:14px;color:var(--dim)}.live:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--dim)}.live.aktif:before{background:var(--up)}.live.batas:before,.live.gagal:before,.live.putus:before{background:var(--warn)}
 h1{font-size:22px;font-weight:700;letter-spacing:-.015em;line-height:1.2;margin:20px 0 2px}h2{font-size:15px;font-weight:650;margin:26px 0 0;padding-bottom:8px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between}h2 span{color:var(--dim);font-weight:400}
 .lead{color:var(--dim);font-size:15px;max-width:62ch}
 /* angka ringkas */
@@ -188,7 +188,7 @@ function anak(o,b){const km=new Map();for(const c of o.children){const k=kunci(c
  for(const c of [...o.childNodes])if(!pakai.has(c))c.remove()}
 function isi(h){const t=document.createElement('template');t.innerHTML='<div id="isi">'+h+'</div>';samakan($('isi'),t.content.firstChild)}
 function live(c,t){$('live').className='live '+c;$('live').textContent=t}
-function draw(){if(!data)return;const h=data.status?.haiku;if(h)live(h,{aktif:'Haiku aktif',mati:'Haiku belum aktif',batas:'Haiku istirahat'}[h]);
+function draw(){if(!data)return;const h=data.status?.haiku;if(h)live(h,{aktif:'Haiku aktif',mati:'Haiku belum aktif',batas:'Haiku istirahat',gagal:'Haiku gagal tersambung'}[h]);
  if(MINT){document.title=(data.coin.symbol||'Koin')+' | Smart Wallet';if(!tf){tf=data.coin.born&&Date.now()-data.coin.born<216e5?'6j':'1h';muatGraf()}}isi(V[api](data));if(MINT)graf()}
 const simpan=new Map(),jalan=new Map(),gulir=new Map();let langkah=0;
 const alamat=(p)=>{const m=p.match(/^\/koin\/(\w+)$/)?.[1];return m?'/api/detail?mint='+m:'/api/'+(P[p]||P['/'])[0]};
