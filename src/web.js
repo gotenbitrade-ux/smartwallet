@@ -23,8 +23,10 @@ export function createWeb(app) {
     jurnal: () => ({ rows: db.prepare('SELECT id, mint, (SELECT json_extract(snap, \'$.imageUrl\') FROM coins c WHERE c.mint = journal.mint) image, symbol, name, at, voices, action, label, reason, flags, invalid, p0, mcap, peak, outcome FROM journal ORDER BY id DESC LIMIT 200').all().map((j) => ({ ...j, flags: parse(j.flags, []) })) }),
     belajar: () => ({ stats: haiku.stats(), usage: haiku.usage(), model: cfg.haiku.model, cfg: { minSamples: cfg.haiku.minSamples, trial: cfg.haiku.lessonTrial, evalAt: cfg.haiku.evalAt },
       lessons: db.prepare("SELECT * FROM lessons ORDER BY status = 'dibuang', id DESC").all(), reports: db.prepare('SELECT day, summary FROM reports ORDER BY day DESC LIMIT 14').all() }),
-    paper: () => ({ ...paper.view(), images: Object.fromEntries(db.prepare("SELECT p.mint, json_extract(c.snap, '$.imageUrl') i FROM positions p JOIN coins c ON c.mint = p.mint").all().map((r) => [r.mint, r.i])), rules: cfg.paper }),
+    paper: () => ({ ...paper.view(), images: Object.fromEntries(db.prepare("SELECT p.mint, json_extract(c.snap, '$.imageUrl') i FROM positions p JOIN coins c ON c.mint = p.mint").all().map((r) => [r.mint, r.i])), rules: cfg.paper, masuk: cfg.rules }),
   };
+  // Kenapa koin ini (belum) boleh dinilai Haiku
+  const aturan = (mint) => { const c = db.prepare('SELECT * FROM coins WHERE mint = ?').get(mint); return signals.route({ ...c, snap: parse(c?.snap) }, signals.voicesOf(mint)); };
   const status = () => ({
     haiku: !haiku.enabled ? 'mati' : haiku.over() ? 'batas' : 'aktif', rpc: rpc.stats(), trial: wallets.trial(), trialUntil: cfg.core.trialUntil, core: wallets.coreCount(),
     wallets: db.prepare('SELECT COUNT(*) n FROM wallets WHERE removed = 0').get().n, checked: db.prepare('SELECT COUNT(*) n FROM wallets WHERE removed = 0 AND last_poll > 0').get().n,
@@ -64,7 +66,7 @@ export function createWeb(app) {
       if (req.method === 'GET') {
         if (PAGES.has(pathname)) return send(res, 200, page(view(API[pathname])), 'text/html; charset=utf-8');
         const mint = pathname.match(/^\/koin\/([1-9A-HJ-NP-Za-km-z]{3,50})$/)?.[1];
-        if (mint) { const d = await detail(mint); return send(res, 200, page(d && { status: status(), ...d }), 'text/html; charset=utf-8'); }
+        if (mint) { const d = await detail(mint); return send(res, 200, page(d && { status: status(), aturan: aturan(mint), ...d }), 'text/html; charset=utf-8'); }
         if (pathname === '/huruf.woff2') return send(res, 200, font, 'font/woff2', { 'cache-control': 'public, max-age=31536000, immutable' });
         if (pathname === '/sehat') return send(res, 200, 'ok', 'text/plain');
         if (pathname === '/api/cari') {
@@ -77,7 +79,7 @@ export function createWeb(app) {
         }
         if (pathname === '/api/detail') {
           const d = await detail(String(searchParams.get('mint') || ''));
-          return d ? send(res, 200, { status: status(), ...d }) : send(res, 404, { error: 'Koin ini belum pernah dibeli smart wallet.' });
+          return d ? send(res, 200, { status: status(), aturan: aturan(d.coin.mint), ...d }) : send(res, 404, { error: 'Koin ini belum pernah dibeli smart wallet.' });
         }
         if (pathname === '/api/grafik') {
           const g = await chart(String(searchParams.get('mint') || ''), String(searchParams.get('tf') || ''));

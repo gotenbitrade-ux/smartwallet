@@ -22,8 +22,11 @@ export function createApp({ cfg = base, db = openDb(cfg.dbPath), fetchImpl = fet
   // Koin ramai suara: segarkan harga, lalu tanya Haiku
   async function hot() {
     const now = Date.now();
+    // Wallet yang sedang diikuti dicek lebih sering, supaya kalau mereka jual, Haiku cepat ikut keluar
+    db.prepare(`UPDATE wallets SET next_poll = MIN(next_poll, last_poll + ?) WHERE status != 'ramai' AND error IS NULL AND address IN
+      (SELECT j.value FROM positions p, json_each(p.wallets) j WHERE p.status = 'open')`).run(cfg.poll.held);
     const board = signals.board(now);
-    const cand = board.filter((c) => c.voices.n >= cfg.signal.minVoices);
+    const cand = board.filter((c) => c.voices.n >= 1);
     const open = db.prepare("SELECT mint FROM positions WHERE status = 'open'").all().map((r) => r.mint);
     const mints = [...new Set([...open, ...cand.map((c) => c.mint), ...board.slice(0, 90).map((c) => c.mint)])];
     if (!mints.length) return;
@@ -34,8 +37,10 @@ export function createApp({ cfg = base, db = openDb(cfg.dbPath), fetchImpl = fet
       if (!row || Date.now() - row.at > 60e3) continue; // jangan memutuskan dengan harga basi
       const snap = parse(row.snap);
       const v = signals.voicesOf(c.mint);
-      if (signals.blocked(snap) || !haiku.wants(c.mint, v.n)) continue;
-      haiku.judge({ ...row, snap }, v, signals.cap(v.n));
+      if (!haiku.wants(c.mint, v.n)) continue;
+      const { jalur, why } = signals.route({ ...row, snap }, v);
+      if (why) continue;
+      haiku.judge({ ...row, snap }, v, signals.cap(v.n), { jalur, followed: signals.followed });
     }
   }
   const loop = (name, fn, ms) => {

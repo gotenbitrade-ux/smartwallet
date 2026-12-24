@@ -54,6 +54,7 @@ export function openDb(path) {
   `);
   const has = new Set(db.prepare("SELECT name FROM pragma_table_info('wallets')").all().map((r) => r.name));
   for (const c of ['image TEXT', 'x TEXT'] /* belum diisi: pump.fun menolak permintaan dari server */) if (!has.has(c.split(' ')[0])) db.exec('ALTER TABLE wallets ADD COLUMN ' + c);
+  for (const t of ['journal', 'positions']) if (!db.prepare(`SELECT 1 FROM pragma_table_info('${t}') WHERE name = 'jalur'`).get()) db.exec(`ALTER TABLE ${t} ADD COLUMN jalur TEXT`);
   return db;
 }
 export const getMeta = (db, k) => db.prepare('SELECT v FROM meta WHERE k = ?').get(k)?.v ?? null;

@@ -14,15 +14,16 @@ export function createPaper(db, cfg, signals) {
     if (db.prepare('SELECT 1 FROM positions WHERE mint = ?').get(j.mint)) return 'sudah pernah dibeli';
     if (!(coin.price > 0)) return 'harga tidak terbaca';
     if (db.prepare("SELECT COUNT(*) n FROM positions WHERE status = 'open'").get().n >= c.maxOpen) return `sudah ${c.maxOpen} posisi terbuka`;
+    if (j.jalur === 'solo' && db.prepare("SELECT COUNT(*) n FROM positions WHERE status = 'open' AND jalur = 'solo'").get().n >= cfg.rules.solo.maxOpen) return `sudah ${cfg.rules.solo.maxOpen} posisi ikut satu wallet`;
     const size = c.size[j.label] || 0;
     return inTx(db, () => {
       const have = cash();
       if (!size || have < size) return 'saldo tidak cukup';
       const entry = coin.price * (1 + c.costPct / 100);
       setCash.run(have - size);
-      db.prepare(`INSERT INTO positions (mint, journal_id, symbol, name, label, reason, wallets, opened_at, entry, mcap, size, tokens, last, peak, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')`)
-        .run(j.mint, j.id, coin.symbol || '', coin.name || '', j.label, j.reason, JSON.stringify(voices.map((v) => v.wallet)), now, entry, coin.mcap || 0, size, size / entry, coin.price, coin.price);
+      db.prepare(`INSERT INTO positions (mint, journal_id, symbol, name, label, reason, wallets, opened_at, entry, mcap, size, tokens, last, peak, jalur, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')`)
+        .run(j.mint, j.id, coin.symbol || '', coin.name || '', j.label, j.reason, JSON.stringify(voices.map((v) => v.wallet)), now, entry, coin.mcap || 0, size, size / entry, coin.price, coin.price, j.jalur || null);
       return '';
     });
   }
@@ -60,7 +61,8 @@ export function createPaper(db, cfg, signals) {
     const openValue = db.prepare("SELECT COALESCE(SUM(tokens * last), 0) v, COUNT(*) n FROM positions WHERE status = 'open'").get();
     const done = db.prepare("SELECT COUNT(*) n, COALESCE(SUM(proceeds > size), 0) win FROM positions WHERE status = 'closed'").get();
     const equity = acc.cash + net(openValue.v);
-    return { list, summary: { start: acc.start, cash: acc.cash, equity, pnl: equity - acc.start, open: openValue.n, closed: done.n, win: done.win, winRate: done.n ? done.win / done.n : null } };
+    const jalur = Object.fromEntries(['solo', 'bersama'].map((k) => [k, db.prepare("SELECT COUNT(*) n, COALESCE(SUM(proceeds > size), 0) win, COALESCE(SUM(proceeds - size), 0) pnl FROM positions WHERE status = 'closed' AND jalur = ?").get(k)]));
+    return { list, jalur, summary: { start: acc.start, cash: acc.cash, equity, pnl: equity - acc.start, open: openValue.n, closed: done.n, win: done.win, winRate: done.n ? done.win / done.n : null } };
   }
   return { open, onPrice, view };
 }

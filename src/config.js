@@ -17,7 +17,7 @@ export const config = {
     burst: 600, // tabungan maksimal untuk membaca transaksi saat ramai
     queueMax: 3000,
   },
-  poll: { active: MIN, today: 3 * MIN, quiet: 10 * MIN, busy: HOUR },
+  poll: { active: MIN, today: 2.5 * MIN, quiet: 4 * MIN, held: 45e3, busy: HOUR },
   busyTxPerDay: 1500, // lebih dari ini = bot atau kebanjiran spam: tidak dihitung sebagai suara
 
   signal: {
@@ -26,12 +26,20 @@ export const config = {
     soldOutPct: 50, // sudah menjual >= 50% = tidak lagi dihitung memegang
     sameSlot: 1, // beli di blok yang sama / bersebelahan = dianggap satu orang
     linkSec: 3, linkCoins: 4, // dua wallet yang di >= 4 koin beli berselisih <= 3 detik = satu orang
-    minVoices: 2, // Haiku baru dipanggil mulai dari sini
-    caps: [[4, 'kuat'], [3, 'sedang'], [2, 'lemah']], // label tertinggi menurut jumlah suara
+    caps: [[3, 'kuat'], [2, 'sedang'], [1, 'lemah']], // label menurut jumlah suara, sekaligus menentukan modal
     maxJudgePerCoin: 3,
   },
   // Pengaman, bukan indikator: koin yang tidak bisa dijual atau belum lulus tidak dikirim ke Haiku
   gate: { minLiquidityUsd: 10000, honeypotBuys: 100, honeypotSellRatio: 0.05 },
+
+  // ATURAN MASUK (disetujui pemilik 24 Des 2026). Semua syarat wajib lolos sebelum Haiku ditanya.
+  rules: {
+    // Jalur 1: ikut satu wallet
+    solo: { minBuyUsd: 200, maxAgeMs: 10 * MIN, maxPremiumPct: 15, minLiquidityUsd: 15000, minHoldMs: 5 * MIN, maxOpen: 5, dropAfter: 5 },
+    // Jalur 2: dua wallet atau lebih
+    bersama: { maxPremiumPct: 30 },
+    dailyLossUsd: 100, // rugi sebanyak ini dalam sehari (WIB) = tidak membuka posisi sampai besok
+  },
 
   // Hasil satu koin: menang = +50% dulu, kalah = -30% dulu, datar = 24 jam tanpa keduanya
   outcome: { winPct: 50, losePct: -30, maxMs: 24 * HOUR },

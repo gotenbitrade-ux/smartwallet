@@ -5,7 +5,7 @@ Jurinya hanya satu, Claude Haiku. Ia memutuskan **beli atau tidak**, lalu belaja
 
 ## Alur
 1. **Pemindai** mengecek transaksi baru tiap wallet lewat RPC Solana, dan membedakan beli, jual, dan kiriman.
-2. **Suara** dihitung: 2 wallet = maksimal Lemah, 3 = Sedang, 4+ = Kuat. Wallet yang tampak milik satu orang dihitung satu.
+2. **Aturan masuk** (`rules` di `src/config.js`): Jalur 1 ikut satu wallet ($25, syarat ketat), Jalur 2 masuk bersama (2 wallet $50, 3+ $100). Wallet yang tampak milik satu orang dihitung satu.
 3. **Pengaman**: koin yang belum lulus dari pump.fun, likuiditasnya tipis, atau tidak bisa dijual tidak dinilai.
 4. **Haiku** memutuskan, dengan membaca rapor wallet, kasus mirip, dan pelajarannya.
 5. **Paper trade** masuk otomatis. Keluar di +50%, -30%, 24 jam, atau saat setengah wallet-nya sudah menjual.

@@ -59,7 +59,7 @@ test('suara: satu blok = satu orang, yang jual dan receh tidak dihitung', async 
   assert.deepEqual(v.list.map((x) => x.skip), ['', 'satu kelompok', '', 'receh', 'sudah jual']);
 });
 
-test('dari 2 suara sampai beli, label dibatasi, lalu ambil untung', async () => {
+test('masuk bersama: 2 wallet = $50, lalu ambil untung', async () => {
   const { app, trade, prices, db, asked } = setup({ answers: [{ keputusan: 'beli', label: 'kuat', alasan: 'dua wallet' }] });
   await app.market.refreshSol();
   prices[M] = snap(0.001);
@@ -70,17 +70,47 @@ test('dari 2 suara sampai beli, label dibatasi, lalu ambil untung', async () => 
   await app.hot(); await settleQueue();
   assert.equal(asked.length, 1);
   const j = db.prepare('SELECT * FROM journal').get();
-  assert.equal(j.action, 'beli'); assert.equal(j.label, 'lemah');
-  assert.equal(app.paper.view().summary.cash, 975);
+  assert.equal(j.action, 'beli'); assert.equal(j.label, 'sedang'); assert.equal(j.jalur, 'bersama');
+  assert.equal(app.paper.view().summary.cash, 950);
   await app.hot(); await settleQueue();
   assert.equal(asked.length, 1, 'tidak dinilai dua kali');
   prices[M] = snap(0.0016);
   await app.hot();
   const s = app.paper.view().summary;
   assert.equal(s.closed, 1); assert.equal(s.win, 1);
-  assert.ok(Math.abs(s.equity - (975 + (25 / 0.001015) * 0.0016 * 0.985)) < 1e-6);
+  assert.ok(Math.abs(s.equity - (950 + (50 / 0.001015) * 0.0016 * 0.985)) < 1e-6);
   assert.equal(db.prepare('SELECT outcome o FROM journal').get().o, 'menang');
   assert.deepEqual(db.prepare('SELECT outcome o FROM entries').all().map((x) => x.o), ['menang', 'menang']);
+});
+
+test('jalur 1: tiap syarat menahan, yang lolos masuk $25 dan ikut keluar', async () => {
+  const why = (a) => { const c = a.db.prepare('SELECT * FROM coins').get(); return a.app.signals.route({ ...c, snap: JSON.parse(c.snap) }, a.app.signals.voicesOf(M)); };
+  const go = async (o, price = 0.001, s = {}) => { const a = setup({ answers: [{ keputusan: 'beli', alasan: 'ikut' }] }); await a.app.market.refreshSol(); a.prices[M] = snap(price, s); a.trade(W[0], { tok: 3e5, sol: -3, ...o }); await a.app.hot(); await settleQueue(); return a; };
+  assert.match(why(await go({ tok: 1e5, sol: -1 })).why, /hanya \$100/);
+  assert.match(why(await go({ ts: Date.now() - 11 * 6e4 })).why, /lewat 10 menit/);
+  assert.match(why(await go({}, 0.0012)).why, /20% di atas/);
+  assert.match(why(await go({}, 0.001, { liquidityUsd: 12000 })).why, /likuiditas/);
+  const a = await go({});
+  assert.equal(a.asked.length, 1); assert.equal(a.asked[0].jalur, 'ikut satu wallet');
+  const p = a.app.paper.view().list[0];
+  assert.equal(p.size, 25); assert.equal(p.jalur, 'solo');
+  a.trade(W[0], { tok: -2e5, sol: 2 }); await a.app.hot();
+  assert.match(a.app.paper.view().list[0].exit_reason, /1 dari 1/);
+  assert.equal(a.app.paper.view().jalur.solo.n, 1);
+});
+
+test('pengaman: wallet yang merugikan, batas posisi, dan rugi harian', async () => {
+  const { app, trade, prices, db } = setup();
+  await app.market.refreshSol(); prices[M] = snap(0.001); trade(W[0], { tok: 3e5, sol: -3 }); await app.market.refresh([M]);
+  const why = () => { const c = db.prepare('SELECT * FROM coins WHERE mint = ?').get(M); return app.signals.route({ ...c, snap: JSON.parse(c.snap) }, app.signals.voicesOf(M)).why; };
+  assert.equal(why(), '');
+  const pos = (m, st, got, w = W[1]) => db.prepare("INSERT INTO positions (mint, wallets, size, proceeds, status, closed_at, jalur, opened_at, entry, tokens, last, peak) VALUES (?, ?, 25, ?, ?, ?, 'solo', 1, 1, 1, 1, 1)").run(m, JSON.stringify([w]), got, st, Date.now());
+  for (let i = 0; i < 5; i++) pos('o' + i, 'open', null);
+  assert.match(why(), /5 posisi/); db.exec('DELETE FROM positions');
+  for (let i = 0; i < 5; i++) pos('r' + i, 'closed', 20, W[0]);
+  assert.match(why(), /berhenti diikuti/); db.exec('DELETE FROM positions');
+  for (let i = 0; i < 5; i++) pos('h' + i, 'closed', 4);
+  assert.match(why(), /sampai besok/);
 });
 
 test('keluar saat setengah smart wallet menjual', async () => {
