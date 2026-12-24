@@ -1,5 +1,6 @@
 // Daftar smart wallet, rapor tiap wallet, dan siapa yang berhak bersuara.
 import { readFileSync } from 'node:fs';
+import { createPump, parsePump } from './pump.js';
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const ABC = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
@@ -106,6 +107,25 @@ export function createWallets(db, cfg, { fetchImpl = fetch, log = console.log } 
     if (w) return { ok: true, kind: 'pernah', address, name: w.name, text: `${w.name} pernah kamu hapus. Boleh ditambahkan lagi.` };
     return { ok: true, kind: 'baru', address, text: 'Wallet baru, belum pernah dimasukkan.' };
   }
+  // Seperti look, tapi link profil pump.fun dibuka dulu untuk mendapat alamat wallet-nya
+  const pump = createPump({ fetchImpl, log });
+  async function cek(input) {
+    const p = parseAddress(input) ? null : parsePump(input);
+    if (!p) return look(input);
+    const u = await pump(p);
+    if (u.missing) return { ok: false, kind: 'salah', text: 'Profil pump.fun itu tidak ditemukan.' };
+    if (u.error) return { ok: false, kind: 'salah', text: 'Pump.fun sedang tidak bisa dibuka dari server. Coba lagi sebentar, atau tempel alamat wallet-nya.' };
+    const l = look(u.address);
+    if (!l.address) return l;
+    return { ...l, image: u.image, pump: { name: u.name, followers: u.followers }, text: `Profil pump.fun: ${u.name || 'tanpa nama'}, ${u.followers.toLocaleString('id-ID')} pengikut, wallet ${u.address.slice(0, 4)}…${u.address.slice(-4)}. ${l.text}` };
+  }
+  async function tambah(input, name) {
+    const c = await cek(input);
+    if (!c.ok) return { error: c.text, kind: c.kind };
+    const r = addOne(c.address, String(name || '').trim() || (c.kind === 'baru' ? c.pump?.name : ''));
+    if (r.ok && c.image) db.prepare('UPDATE wallets SET image = ? WHERE address = ?').run(c.image, c.address);
+    return r;
+  }
   function addOne(input, name) {
     const l = look(input);
     if (!l.ok) return { error: l.text, kind: l.kind };
@@ -126,5 +146,5 @@ export function createWallets(db, cfg, { fetchImpl = fetch, log = console.log } 
       AND ABS(a.buy_ts - b.buy_ts) <= ? WHERE a.buy_ts >= ? GROUP BY 1 HAVING COUNT(*) >= ?`)
       .all(cfg.signal.linkSec * 1000, now - 30 * 86400e3, cfg.signal.linkCoins).map((r) => r.k));
   }
-  return { seed, sync, addMany, report, notCore, refresh, trial, coreCount, remove, links, followed, blacklist, release, look, addOne };
+  return { seed, sync, addMany, report, notCore, refresh, trial, coreCount, remove, links, followed, blacklist, release, look, addOne, cek, tambah };
 }

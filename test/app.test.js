@@ -349,3 +349,32 @@ test('web: semua halaman jalan, tombol ubah butuh PIN', async () => {
   assert.equal(db.prepare('SELECT COUNT(*) n FROM wallets WHERE removed = 0').get().n, 4);
   srv.close();
 });
+
+test('link profil pump.fun: link bagikan, nama, salah, dan pump.fun menolak', async () => {
+  const { app, db } = setup();
+  const A = '9BMzTpSo4URse1oN666pmexhdjpU1vA5p7LtroCFQdLU', U = 'e77e7b24-34ee-4a1e-9966-3fa8c27f46e8';
+  const { createWallets } = await import('../src/wallets.js');
+  const seen = []; let mode = 'ok';
+  const f = async (url) => {
+    seen.push(url);
+    const R = (status, body = '', h = {}) => ({ ok: status === 200, status, headers: new Headers(h), text: async () => body, json: async () => body });
+    if (mode === 'tolak') return R(403);
+    if (url.startsWith('https://join.pump.fun/luar')) return R(302, '', { location: 'https://jahat.example/profile/x' });
+    if (url === 'https://join.pump.fun/HSag/abc') return R(302, '', { location: `https://pump.fun/profile/${U}?af_referrer_customer_id=${W[0]}` });
+    if (url === 'https://join.pump.fun/HSag/html') return R(200, `<script>u="pump:\\/\\/profile\\/${U}"</script>`);
+    if (url.endsWith('/users/' + U) || url.endsWith('/users/ily')) return R(200, { address: A, canonical_svm_wallet: A, username: 'ily', followers: 156288, profile_image: 'https://socialimages.pump.fun/a' });
+    return R(404);
+  };
+  const w = createWallets(db, app.cfg, { fetchImpl: f, log: () => {} });
+  for (const s of ['https://join.pump.fun/HSag/abc', 'https://join.pump.fun/HSag/html', 'pump.fun/profile/ily', `https://pump.fun/profile/${U}?x=${W[0]}`, '@ily']) {
+    const c = await w.cek(s); assert.equal(c.address, A, s); assert.match(c.text, /ily, 156\.288 pengikut/);
+  }
+  assert.match((await w.cek('https://pump.fun/profile/takada')).text, /tidak ditemukan/);
+  assert.equal((await w.cek('https://join.pump.fun/luar')).ok, false);
+  assert.ok(seen.every((u) => /^https:\/\/(join|frontend-api-v3)\.pump\.fun\//.test(u)), 'tidak pernah keluar dari pump.fun');
+  assert.equal((await w.cek('https://jahatpump.fun/profile/ily')).ok, false);
+  assert.equal((await w.tambah('https://join.pump.fun/HSag/abc', '')).name, 'ily');
+  assert.equal(db.prepare('SELECT image i FROM wallets WHERE address = ?').get(A).i, 'https://socialimages.pump.fun/a');
+  assert.equal((await w.cek('@ily')).kind, 'ada');
+  mode = 'tolak'; assert.match((await w.cek('@lain')).text, /Coba lagi/);
+});

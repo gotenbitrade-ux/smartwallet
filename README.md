@@ -12,6 +12,8 @@ Jurinya hanya satu, Claude Haiku. Ia memutuskan **beli atau tidak**, lalu belaja
 6. **Belajar**: rapor wallet dihitung ulang tiap 5 menit, dan Haiku mengevaluasi dirinya tiap hari pukul 06.10 WIB.
 
 ## Halaman
+Tambah wallet menerima alamat, link Solscan, link profil pump.fun (termasuk link bagikan `join.pump.fun/...`), atau `@nama` pump.fun.
+
 `/` koin · `/jurnal` jurnal Haiku · `/belajar` AI learning · `/paper` paper trade · `/wallet` rapor wallet · `/unduh` semua data
 
 ## Variabel server (jangan ditaruh di kode)

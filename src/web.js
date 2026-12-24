@@ -70,7 +70,7 @@ export function createWeb(app) {
         if (mint) { const d = await detail(mint); return send(res, 200, page(d && { status: status(), aturan: aturan(mint), ...d }), 'text/html; charset=utf-8'); }
         if (pathname === '/huruf.woff2') return send(res, 200, font, 'font/woff2', { 'cache-control': 'public, max-age=31536000, immutable' });
         if (pathname === '/sehat') return send(res, 200, 'ok', 'text/plain');
-        if (pathname === '/api/cek-wallet') return send(res, 200, wallets.look(String(searchParams.get('a') || '').slice(0, 300)));
+        if (pathname === '/api/cek-wallet') return send(res, 200, await wallets.cek(String(searchParams.get('a') || '').slice(0, 1500)));
         if (pathname === '/api/cari') {
           const k = '%' + String(searchParams.get('q') || '').trim().slice(0, 50).replace(/[\\%_]/g, '\\$&') + '%';
           if (k.length < 3) return send(res, 200, { coins: [], wallets: [] });
@@ -98,7 +98,7 @@ export function createWeb(app) {
         const b = await readBody(req);
         memo.clear();
         if (!pinOk(b.pin)) return send(res, 403, { error: cfg.adminPin ? 'PIN salah.' : 'ADMIN_PIN belum dipasang di server.' });
-        if (b.aksi === 'tambah-wallet') { const r = wallets.addOne(String(b.id || '').slice(0, 300), b.nama); return send(res, r.error ? 400 : 200, r); }
+        if (b.aksi === 'tambah-wallet') { const r = await wallets.tambah(String(b.id || '').slice(0, 1500), b.nama); return send(res, r.error ? 400 : 200, r); }
         if (b.aksi === 'buka-blacklist') return send(res, 200, { ok: wallets.release(String(b.id || '')) });
         if (b.aksi === 'hapus-wallet') return send(res, 200, { ok: wallets.remove(String(b.id || '')) });
         if (b.aksi === 'buang-pelajaran') return send(res, 200, { ok: db.prepare("UPDATE lessons SET status = 'dibuang', note = 'Dibuang pemilik' WHERE id = ?").run(Number(b.id) || 0).changes > 0 });
