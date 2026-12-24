@@ -14,8 +14,8 @@ export function createPaper(db, cfg, signals) {
   function open(j, coin, voices, now = Date.now()) {
     if (db.prepare('SELECT 1 FROM positions WHERE mint = ?').get(j.mint)) return 'sudah pernah dibeli';
     if (!(coin.price > 0)) return 'harga tidak terbaca';
-    if (db.prepare("SELECT COUNT(*) n FROM positions WHERE status = 'open'").get().n >= c.maxOpen) return `sudah ${c.maxOpen} posisi terbuka`;
-    if (j.jalur === 'solo' && db.prepare("SELECT COUNT(*) n FROM positions WHERE status = 'open' AND jalur = 'solo'").get().n >= cfg.rules.solo.maxOpen) return `sudah ${cfg.rules.solo.maxOpen} posisi ikut satu wallet`;
+    if (c.maxOpen != null && db.prepare("SELECT COUNT(*) n FROM positions WHERE status = 'open'").get().n >= c.maxOpen) return `sudah ${c.maxOpen} posisi terbuka`;
+    if (j.jalur === 'solo' && cfg.rules.solo.maxOpen != null && db.prepare("SELECT COUNT(*) n FROM positions WHERE status = 'open' AND jalur = 'solo'").get().n >= cfg.rules.solo.maxOpen) return `sudah ${cfg.rules.solo.maxOpen} posisi ikut satu wallet`;
     const size = c.size[j.label] || 0;
     return inTx(db, () => {
       const have = cash();

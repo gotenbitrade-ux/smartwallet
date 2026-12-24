@@ -16,7 +16,7 @@ const tx = (o, { tok = 0, sol = 0, slot = 1, ts = Date.now(), mint = M } = {}) =
 
 function setup({ answers = [], prices = {}, rules = {} } = {}) {
   const cfg = structuredClone(config);
-  cfg.rules = { ...cfg.rules, auto: false, solo: { ...cfg.rules.solo, maxPremiumPct: 15, minLiquidityUsd: 15000 }, bersama: { maxPremiumPct: 30 }, ...rules };
+  cfg.rules = { ...cfg.rules, auto: false, solo: { ...cfg.rules.solo, minBuyUsd: 200, maxOpen: 5, maxPremiumPct: 15, minLiquidityUsd: 15000 }, bersama: { maxPremiumPct: 30 }, ...rules };
   cfg.haiku.apiKey = 'uji'; cfg.adminPin = '1234'; cfg.walletSource = '';
   const db = openDb(':memory:');
   const asked = [];
@@ -135,6 +135,14 @@ test('ikut otomatis: langsung masuk walau harga melompat, likuiditas kecil, dan 
   const c = setup({ rules }); await c.app.market.refreshSol(); c.prices[M] = snap(0.001);
   c.trade(W[0], { tok: 3e5, sol: -3, ts: Date.now() - 30 * 6e4 }); await c.app.hot();
   assert.equal(c.app.paper.view().list.length, 0);
+});
+
+test('tanpa batas posisi: berhenti hanya kalau saldo habis', async () => {
+  const a = setup({ rules: { auto: true, solo: { ...config.rules.solo }, bersama: { ...config.rules.bersama } } });
+  await a.app.market.refreshSol();
+  for (let i = 0; i < 45; i++) { const m = 'K' + i + 'pump'; a.prices[m] = snap(0.001); a.trade(W[i % 5], { tok: 1e5, sol: -1, mint: m, slot: i * 10 }); }
+  await a.app.hot(); await settleQueue();
+  assert.equal(a.app.paper.view().summary.open, 40); assert.equal(a.app.paper.view().summary.cash, 0);
 });
 
 test('pengaman: wallet yang merugikan, batas posisi, dan rugi harian', async () => {

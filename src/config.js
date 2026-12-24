@@ -41,7 +41,7 @@ export const config = {
   rules: {
     auto: true,
     // Jalur 1: ikut satu wallet
-    solo: { minBuyUsd: 200, maxAgeMs: 10 * MIN, maxPremiumPct: null, minLiquidityUsd: 0, minHoldMs: 5 * MIN, maxOpen: 5, dropAfter: 5 }, // rugi total setelah sekian kali diikuti = masuk blacklist
+    solo: { minBuyUsd: 100, maxAgeMs: 10 * MIN, maxPremiumPct: null, minLiquidityUsd: 0, minHoldMs: 5 * MIN, maxOpen: null, dropAfter: 5 }, // rugi total setelah sekian kali diikuti = masuk blacklist
     // Jalur 2: dua wallet atau lebih
     bersama: { maxPremiumPct: null },
     dailyLossUsd: 100, // rugi sebanyak ini dalam sehari (WIB) = tidak membuka posisi sampai besok
@@ -75,7 +75,7 @@ export const config = {
     size: { lemah: 25, sedang: 50, kuat: 100 },
     takeProfitPct: 50, stopLossPct: -30, maxHoldMs: 24 * HOUR,
     costPct: 1.5, // biaya + slippage tiap beli dan tiap jual
-    maxOpen: 10,
+    maxOpen: null, // null = tidak dibatasi; pembatasnya hanya saldo
     exitWhenLeftPct: 50, // keluar kalau >= 50% suara saat beli sudah menjual
   },
 };

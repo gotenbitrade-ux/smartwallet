@@ -79,8 +79,8 @@ export function createSignals(db, cfg, wallets) {
     const lost = db.prepare("SELECT COALESCE(SUM(proceeds - size), 0) p FROM positions WHERE status = 'closed' AND closed_at >= ?").get(wibStart(now)).p;
     if (lost <= -R.dailyLossUsd) return no(`rugi hari ini sudah $${Math.round(-lost)}, berhenti sampai besok`);
     const open = db.prepare("SELECT COUNT(*) n, COALESCE(SUM(jalur = 'solo'), 0) solo FROM positions WHERE status = 'open'").get();
-    if (open.n >= cfg.paper.maxOpen) return no(`sudah ${cfg.paper.maxOpen} posisi terbuka`);
-    if (jalur === 'solo' && open.solo >= R.solo.maxOpen) return no(`sudah ${R.solo.maxOpen} posisi ikut satu wallet`);
+    if (cfg.paper.maxOpen != null && open.n >= cfg.paper.maxOpen) return no(`sudah ${cfg.paper.maxOpen} posisi terbuka`);
+    if (jalur === 'solo' && R.solo.maxOpen != null && open.solo >= R.solo.maxOpen) return no(`sudah ${R.solo.maxOpen} posisi ikut satu wallet`);
     return { jalur, why: '' };
   }
 
