@@ -47,14 +47,12 @@ export function createApp({ cfg = base, db = openDb(cfg.dbPath), fetchImpl = fet
   async function start() {
     wallets.seed();
     wallets.sync();
-    db.prepare('UPDATE wallets SET profile_at = 0 WHERE image IS NULL').run();
     try { await market.refreshSol(); } catch {}
     scanner.start();
     loop('sol', market.refreshSol, 60e3);
     loop('panas', hot, 15e3);
     loop('harga', async () => { await market.refresh(market.tracked()); market.tidy(); }, 60e3);
     loop('rapor', async () => { wallets.refresh(); haiku.testLessons(); }, 5 * 60e3)();
-    loop('profil', wallets.profile, 4000);
     loop('sumber', wallets.sync, cfg.walletSyncMs);
     loop('evaluasi', async () => {
       const hm = new Date(Date.now() + 7 * 3600e3).toISOString().slice(11, 16);
