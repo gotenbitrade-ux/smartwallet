@@ -21,6 +21,13 @@ export function parsePump(input) {
   return u.hostname === 'join.pump.fun' && u.pathname.length > 1 ? { short: 'https://join.pump.fun' + u.pathname } : null;
 }
 
+// Isi halaman data profil yang disalin pemilik dari browsernya sendiri
+export function parsePasted(input) {
+  const s = String(input || ''), g = (k) => s.match(new RegExp('[“”"]' + k + '[“”"]\\s*:\\s*[“”"]([^“”"]{1,60})[“”"]'))?.[1];
+  const address = g('canonical_svm_wallet') || (g('userId') || g('username') ? g('address') : null);
+  return address ? { address, name: g('username') || '' } : null;
+}
+
 export function createPump({ fetchImpl = fetch, log = console.log, now = Date.now } = {}) {
   const cache = new Map();
   let calls = [];
@@ -50,9 +57,9 @@ export function createPump({ fetchImpl = fetch, log = console.log, now = Date.no
     calls = calls.filter((x) => t - x < 60e3);
     if (calls.length >= 30) return { error: true };
     calls.push(t);
-    let v;
+    let v, id;
     try {
-      const id = p.id || await openShort(p.short);
+      id = p.id || await openShort(p.short);
       const r = await get(API + encodeURIComponent(id));
       if (r.status === 404) v = { missing: true };
       else {
@@ -60,7 +67,7 @@ export function createPump({ fetchImpl = fetch, log = console.log, now = Date.no
         const u = await r.json(), address = u?.canonical_svm_wallet || u?.address;
         v = address ? { address, name: String(u.username || '').slice(0, 40), followers: Number(u.followers) || 0, image: /^https:\/\/[\w-]+\.pump\.fun\//.test(u.profile_image || '') ? u.profile_image : '' } : { missing: true };
       }
-    } catch (e) { log('[PUMP]', e.message); v = { error: true }; }
+    } catch (e) { log('[PUMP]', e.message); v = { error: true, id }; }
     if (cache.size > 300) cache.clear();
     cache.set(key, { at: t, v });
     return v;

@@ -376,5 +376,8 @@ test('link profil pump.fun: link bagikan, nama, salah, dan pump.fun menolak', as
   assert.equal((await w.tambah('https://join.pump.fun/HSag/abc', '')).name, 'ily');
   assert.equal(db.prepare('SELECT image i FROM wallets WHERE address = ?').get(A).i, 'https://socialimages.pump.fun/a');
   assert.equal((await w.cek('@ily')).kind, 'ada');
-  mode = 'tolak'; assert.match((await w.cek('@lain')).text, /Coba lagi/);
+  mode = 'tolak'; assert.equal((await w.cek('@lain')).pid, 'lain');
+  const B = 'AcoNeFQsTPYs7ZrH8RMWaxxGJTTQJJ4H5aTXmptaz5UK';
+  const c = await w.cek(`{"address":"${B}","userId":"${U}","username":"budi","canonical_svm_wallet":"${B}","canonical_evm_wallet":"0xfa"}`);
+  assert.equal(c.address, B); assert.equal(c.pump.name, 'budi'); assert.equal(c.kind, 'baru');
 });

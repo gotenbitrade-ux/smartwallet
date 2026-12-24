@@ -1,6 +1,6 @@
 // Daftar smart wallet, rapor tiap wallet, dan siapa yang berhak bersuara.
 import { readFileSync } from 'node:fs';
-import { createPump, parsePump } from './pump.js';
+import { createPump, parsePump, parsePasted } from './pump.js';
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const ABC = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
@@ -110,10 +110,14 @@ export function createWallets(db, cfg, { fetchImpl = fetch, log = console.log } 
   // Seperti look, tapi link profil pump.fun dibuka dulu untuk mendapat alamat wallet-nya
   const pump = createPump({ fetchImpl, log });
   async function cek(input) {
+    const t = parsePasted(input);
+    if (t) { const l = look(t.address); return l.address ? { ...l, pump: t, text: `Profil pump.fun: ${t.name || 'tanpa nama'}, wallet ${t.address.slice(0, 4)}…${t.address.slice(-4)}. ${l.text}` } : l; }
     const p = parseAddress(input) ? null : parsePump(input);
     if (!p) return look(input);
     const u = await pump(p);
     if (u.missing) return { ok: false, kind: 'salah', text: 'Profil pump.fun itu tidak ditemukan.' };
+    // Pump.fun menolak server kita: browser pemilik yang membuka datanya
+    if (u.error && u.id) return { ok: false, kind: 'tolak', pid: u.id, text: 'Pump.fun tidak mengizinkan server kita membuka profil ini.' };
     if (u.error) return { ok: false, kind: 'salah', text: 'Pump.fun sedang tidak bisa dibuka dari server. Coba lagi sebentar, atau tempel alamat wallet-nya.' };
     const l = look(u.address);
     if (!l.address) return l;
