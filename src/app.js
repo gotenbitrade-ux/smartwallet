@@ -17,7 +17,12 @@ export function createApp({ cfg = base, db = openDb(cfg.dbPath), fetchImpl = fet
   const market = createMarket(db, cfg, { fetchSnaps, onPrice: (m, p, s, now) => { const why = paper.onPrice(m, p, s, now); if (why) log(`[PAPER] ${s.symbol} keluar: ${why}`); } });
   const rpc = createRpc(db, cfg.rpc, { fetchImpl });
   const scanner = createScanner(db, cfg, rpc, { solUsd: market.solUsd, pumpUsd: market.pumpUsd, log });
-  const haiku = createHaiku(db, cfg, { fetchImpl, log, onBuy: (j, coin, v) => paper.open(j, coin, v) });
+  const haiku = createHaiku(db, cfg, { fetchImpl, log, onDecision: (j, coin, v) => {
+    if (!cfg.rules.auto) return j.action === 'beli' ? paper.open(j, coin, v) : '';
+    // Mode ikut otomatis: posisinya sudah terbuka, pendapat Haiku ditempelkan ke posisi itu
+    db.prepare('UPDATE positions SET journal_id = ?, reason = ? WHERE mint = ? AND journal_id IS NULL').run(j.id, j.reason, j.mint);
+    return '';
+  } });
 
   // Koin ramai suara: segarkan harga, lalu tanya Haiku
   async function hot() {
@@ -33,14 +38,20 @@ export function createApp({ cfg = base, db = openDb(cfg.dbPath), fetchImpl = fet
     if (!mints.length) return;
     await market.refresh(mints);
     for (const c of cand) {
-      if (!haiku.wants(c.mint, c.voices.n) || haiku.over()) continue;
+      if (!cfg.rules.auto && (!haiku.wants(c.mint, c.voices.n) || haiku.over())) continue;
       const row = db.prepare('SELECT * FROM coins WHERE mint = ?').get(c.mint);
       if (!row || Date.now() - row.at > 60e3) continue; // jangan memutuskan dengan harga basi
       const snap = parse(row.snap);
       const v = signals.voicesOf(c.mint);
-      if (!haiku.wants(c.mint, v.n)) continue;
       const { jalur, why } = signals.route({ ...row, snap }, v);
       if (why) continue;
+      if (cfg.rules.auto) {
+        const names = v.counted.map((x) => x.name).join(', ');
+        const no = paper.open({ mint: c.mint, id: null, label: signals.cap(v.n), jalur, reason: `Ikut otomatis: ${names} masuk.` }, { ...row, snap }, v.counted);
+        if (no) { log(`[PAPER] ${row.symbol} tidak jadi masuk: ${no}`); continue; }
+        log(`[PAPER] ikut ${names} di ${row.symbol}`);
+      }
+      if (!haiku.wants(c.mint, v.n) || haiku.over()) continue;
       haiku.judge({ ...row, snap }, v, signals.cap(v.n), { jalur, followed: signals.followed });
     }
   }

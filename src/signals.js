@@ -47,7 +47,7 @@ export function createSignals(db, cfg, wallets) {
     if (!snap) return 'menunggu data harga';
     if (snap.rugged) return 'likuiditas sudah dicabut';
     if (snap.dexId !== 'pumpswap') return 'belum lulus dari pump.fun';
-    if (snap.liquidityUsd < cfg.gate.minLiquidityUsd) return 'likuiditas terlalu tipis';
+    if (snap.liquidityUsd < cfg.gate.minLiquidityUsd) return 'likuiditas hampir nol, tidak bisa dijual';
     const sells = snap.txns24h - snap.buys24h;
     if (snap.buys24h >= cfg.gate.honeypotBuys && sells / snap.buys24h < cfg.gate.honeypotSellRatio) return 'nyaris tidak ada yang bisa jual (honeypot)';
     return '';
@@ -61,6 +61,7 @@ export function createSignals(db, cfg, wallets) {
     if (!v.n) return { jalur: null, why: 'tidak ada smart wallet yang masih memegang' };
     const jalur = v.n === 1 ? 'solo' : 'bersama';
     const no = (why) => ({ jalur, why });
+    if (db.prepare('SELECT 1 FROM positions WHERE mint = ?').get(coin?.mint || '')) return no('sudah pernah diikuti');
     const stop = blocked(coin?.snap);
     if (stop) return no(stop);
     const prices = v.counted.map((x) => x.price).filter((x) => x > 0);
@@ -74,7 +75,7 @@ export function createSignals(db, cfg, wallets) {
       if (w.report?.holdMs != null && w.report.holdMs < r.minHoldMs) return no(`${w.name} biasa jual-beli terlalu cepat`);
       if (followed(w.wallet).dropped) return no(`${w.name} berhenti diikuti karena hasilnya rugi`);
     }
-    if (premium > R[jalur].maxPremiumPct) return no(`harga sudah ${Math.round(premium)}% di atas harga beli mereka, maksimal ${R[jalur].maxPremiumPct}%`);
+    if (R[jalur].maxPremiumPct != null && premium > R[jalur].maxPremiumPct) return no(`harga sudah ${Math.round(premium)}% di atas harga beli mereka, maksimal ${R[jalur].maxPremiumPct}%`);
     const lost = db.prepare("SELECT COALESCE(SUM(proceeds - size), 0) p FROM positions WHERE status = 'closed' AND closed_at >= ?").get(wibStart(now)).p;
     if (lost <= -R.dailyLossUsd) return no(`rugi hari ini sudah $${Math.round(-lost)}, berhenti sampai besok`);
     const open = db.prepare("SELECT COUNT(*) n, COALESCE(SUM(jalur = 'solo'), 0) solo FROM positions WHERE status = 'open'").get();

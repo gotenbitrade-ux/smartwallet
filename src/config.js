@@ -31,14 +31,19 @@ export const config = {
     maxJudgePerCoin: 3,
   },
   // Pengaman, bukan indikator: koin yang tidak bisa dijual atau belum lulus tidak dikirim ke Haiku
-  gate: { minLiquidityUsd: 10000, honeypotBuys: 100, honeypotSellRatio: 0.05 },
+  gate: { minLiquidityUsd: 1000, // di bawah ini praktis tidak bisa dijual
+    honeypotBuys: 100, honeypotSellRatio: 0.05 },
 
-  // ATURAN MASUK (disetujui pemilik 24 Des 2026). Semua syarat wajib lolos sebelum Haiku ditanya.
+  // ATURAN MASUK. Keputusan pemilik 24 Des 2026: tahap awal IKUT OTOMATIS. Begitu smart wallet masuk, posisi
+  // langsung dibuka tanpa menunggu pendapat Haiku, tanpa batas kenaikan harga, dan tanpa batas likuiditas $15K
+  // (di MC kecil harga selalu melompat begitu mereka masuk). Haiku tetap menulis pendapatnya, supaya nanti
+  // terlihat apakah saringannya memperbaiki hasil. auto: false = Haiku kembali jadi penentu.
   rules: {
+    auto: true,
     // Jalur 1: ikut satu wallet
-    solo: { minBuyUsd: 200, maxAgeMs: 10 * MIN, maxPremiumPct: 15, minLiquidityUsd: 15000, minHoldMs: 5 * MIN, maxOpen: 5, dropAfter: 5 }, // rugi total setelah sekian kali diikuti = masuk blacklist
+    solo: { minBuyUsd: 200, maxAgeMs: 10 * MIN, maxPremiumPct: null, minLiquidityUsd: 0, minHoldMs: 5 * MIN, maxOpen: 5, dropAfter: 5 }, // rugi total setelah sekian kali diikuti = masuk blacklist
     // Jalur 2: dua wallet atau lebih
-    bersama: { maxPremiumPct: 30 },
+    bersama: { maxPremiumPct: null },
     dailyLossUsd: 100, // rugi sebanyak ini dalam sehari (WIB) = tidak membuka posisi sampai besok
   },
 

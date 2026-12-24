@@ -8,6 +8,7 @@ export function createPaper(db, cfg, signals) {
   const cash = () => db.prepare('SELECT cash FROM account').get().cash;
   const setCash = db.prepare('UPDATE account SET cash = ?');
   const net = (p) => p * (1 - c.costPct / 100);
+  const impact = (usd, liq) => (liq > 0 ? Math.min(0.5, usd / (liq / 2)) : 0);
 
   // Mengembalikan alasan kalau tidak jadi masuk, supaya tercatat jelas
   function open(j, coin, voices, now = Date.now()) {
@@ -19,7 +20,11 @@ export function createPaper(db, cfg, signals) {
     return inTx(db, () => {
       const have = cash();
       if (!size || have < size) return 'saldo tidak cukup';
-      const entry = coin.price * (1 + c.costPct / 100);
+      // Harga DexScreener bisa tertinggal ±30 detik. Kalau pembeliannya baru saja terjadi, pakai harga beli mereka
+      // bila lebih tinggi, ditambah dampak pembelian kita di kolam yang tipis, supaya hasilnya tidak terlalu indah.
+      const theirs = voices.filter((v) => v.price > 0 && now - (v.lastBuy || v.at) < 120e3).map((v) => v.price);
+      const base = Math.max(coin.price, ...theirs);
+      const entry = base * (1 + c.costPct / 100 + impact(size, coin.snap?.liquidityUsd));
       setCash.run(have - size);
       db.prepare(`INSERT INTO positions (mint, journal_id, symbol, name, label, reason, wallets, opened_at, entry, mcap, size, tokens, last, peak, jalur, status)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')`)
@@ -28,7 +33,7 @@ export function createPaper(db, cfg, signals) {
     });
   }
 
-  function onPrice(mint, price, _snap, now = Date.now()) {
+  function onPrice(mint, price, snap, now = Date.now()) {
     const p = db.prepare("SELECT * FROM positions WHERE mint = ? AND status = 'open'").get(mint);
     if (!p || !(price > 0)) return null;
     db.prepare('UPDATE positions SET last = ?, peak = MAX(peak, ?) WHERE id = ?').run(price, price, p.id);
@@ -44,7 +49,7 @@ export function createPaper(db, cfg, signals) {
     }
     if (!why) return null;
     return inTx(db, () => {
-      const got = p.tokens * net(price);
+      const got = p.tokens * net(price) * (1 - impact(p.tokens * price, snap?.liquidityUsd));
       db.prepare("UPDATE positions SET status = 'closed', closed_at = ?, exit = ?, proceeds = ?, exit_reason = ? WHERE id = ?").run(now, price, got, why, p.id);
       setCash.run(cash() + got);
       return why;

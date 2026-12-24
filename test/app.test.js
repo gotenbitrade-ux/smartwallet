@@ -14,8 +14,9 @@ const snap = (price, o = {}) => ({ symbol: 'KOIN', name: 'Koin Uji', priceUsd: p
 const tx = (o, { tok = 0, sol = 0, slot = 1, ts = Date.now(), mint = M } = {}) => ({ slot, blockTime: Math.floor(ts / 1000), transaction: { message: { accountKeys: [{ pubkey: o }] } },
   meta: { err: null, preBalances: [100e9], postBalances: [100e9 + sol * 1e9], preTokenBalances: [{ owner: o, mint, uiTokenAmount: { uiAmountString: '5000000' } }], postTokenBalances: [{ owner: o, mint, uiTokenAmount: { uiAmountString: String(5000000 + tok) } }] } });
 
-function setup({ answers = [], prices = {} } = {}) {
+function setup({ answers = [], prices = {}, rules = {} } = {}) {
   const cfg = structuredClone(config);
+  cfg.rules = { ...cfg.rules, auto: false, solo: { ...cfg.rules.solo, maxPremiumPct: 15, minLiquidityUsd: 15000 }, bersama: { maxPremiumPct: 30 }, ...rules };
   cfg.haiku.apiKey = 'uji'; cfg.adminPin = '1234'; cfg.walletSource = '';
   const db = openDb(':memory:');
   const asked = [];
@@ -78,7 +79,7 @@ test('masuk bersama: 2 wallet = $50, lalu ambil untung', async () => {
   await app.hot();
   const s = app.paper.view().summary;
   assert.equal(s.closed, 1); assert.equal(s.win, 1);
-  assert.ok(Math.abs(s.equity - (950 + (50 / 0.001015) * 0.0016 * 0.985)) < 1e-6);
+  assert.ok(Math.abs(s.equity - (950 + ((50 / (0.001 * (1.015 + 50 / 15000))) * 0.0016 * 0.985) * (1 - ((50 / (0.001 * (1.015 + 50 / 15000))) * 0.0016) / 15000))) < 1e-6);
   assert.equal(db.prepare('SELECT outcome o FROM journal').get().o, 'menang');
   assert.deepEqual(db.prepare('SELECT outcome o FROM entries').all().map((x) => x.o), ['menang', 'menang']);
 });
@@ -114,6 +115,26 @@ test('tambah wallet: baru, dobel, pernah dihapus, blacklist, dan salah tempel', 
   assert.match(look('5b5prUum7FHfEhbsAkv2Y5SLxNu8xsg9p6PNhJ2kpump').text, /koin/);
   assert.equal(look('abc').ok, false);
   assert.equal(JSON.parse(JSON.stringify(app.wallets.addMany([{ address: A, name: 'x' }]))), 0);
+});
+
+test('ikut otomatis: langsung masuk walau harga melompat, likuiditas kecil, dan Haiku tidak setuju', async () => {
+  const rules = { auto: true, solo: { ...config.rules.solo }, bersama: { ...config.rules.bersama } };
+  const a = setup({ rules, answers: [{ keputusan: 'tidak', alasan: 'terlalu tinggi' }] });
+  await a.app.market.refreshSol(); a.prices[M] = snap(0.002, { liquidityUsd: 5000 });
+  a.trade(W[0], { tok: 3e5, sol: -3 }); await a.app.hot(); await settleQueue();
+  const p = a.app.paper.view().list[0];
+  assert.equal(p.status, 'open'); assert.equal(p.size, 25); assert.equal(p.reason, 'terlalu tinggi'); assert.equal(p.journal_id, 1);
+  assert.ok(Math.abs(p.entry - 0.002 * (1 + 0.015 + 25 / 2500)) < 1e-9, 'biaya dan dampak kolam tipis ikut dihitung');
+  assert.equal(a.db.prepare('SELECT action x FROM journal').get().x, 'tidak');
+  await a.app.hot(); await settleQueue(); assert.equal(a.app.paper.view().list.length, 1); assert.equal(a.asked.length, 1);
+  // harga DexScreener tertinggal: pakai harga beli mereka
+  const b = setup({ rules }); await b.app.market.refreshSol(); b.prices[M] = snap(0.0004);
+  b.trade(W[0], { tok: 3e5, sol: -3 }); await b.app.hot();
+  assert.ok(b.app.paper.view().list[0].entry > 0.001);
+  // pembelian lama tidak dikejar
+  const c = setup({ rules }); await c.app.market.refreshSol(); c.prices[M] = snap(0.001);
+  c.trade(W[0], { tok: 3e5, sol: -3, ts: Date.now() - 30 * 6e4 }); await c.app.hot();
+  assert.equal(c.app.paper.view().list.length, 0);
 });
 
 test('pengaman: wallet yang merugikan, batas posisi, dan rugi harian', async () => {
