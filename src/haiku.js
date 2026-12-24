@@ -22,7 +22,7 @@ Pertimbangkan:
 Kasus mirip adalah keputusanmu sendiri di masa lalu beserta hasil nyatanya. Pelajaran adalah catatanmu. Pakai keduanya, tapi jangan berlebihan kalau sampelnya sedikit.
 
 Keputusanmu selalu dicatat dan dibandingkan dengan hasil nyatanya, jadi jawab jujur: "beli" hanya kalau kamu yakin.
-Aturan keluar tetap: +50%, -30%, 24 jam, atau setengah wallet sudah menjual. Jadi tanyakan: lebih mungkin naik 50% dulu atau turun 30% dulu?
+Posisi paper trade keluar di +{TP}%, {SL}%, 24 jam, atau setengah wallet sudah menjual. Tetapi ketepatanmu diukur dengan patokan tetap +50% / -30%. Jadi tanyakan: lebih mungkin naik 50% dulu atau turun 30% dulu?
 Ada dua jalur, dan keduanya sudah lolos syarat angka sebelum sampai kepadamu:
 - "ikut satu wallet": hanya satu wallet yang masuk. Semua bergantung pada wallet itu, jadi utamakan rapornya dan "hasil_mengikuti_wallet_ini". Rapor kosong bukan alasan menolak otomatis: modalnya kecil dan tujuannya mengumpulkan bukti. Tolak kalau ada tanda jelas: sudah mulai menjual, sering kalah, harga sudah terlalu jauh di atas beli mereka, atau kasus mirip banyak yang kalah.
 - "masuk bersama": dua wallet atau lebih.
@@ -139,7 +139,7 @@ export function createHaiku(db, cfg, { fetchImpl = fetch, log = console.log, onD
         })),
         kasus_mirip: similar(f), pelajaran: lessons.map((l) => ({ teks: l.text, status: l.status })),
       };
-      const a = await ask('juri', JUDGE, input, 700);
+      const a = await ask('juri', JUDGE.replace('{TP}', cfg.paper.takeProfitPct).replace('{SL}', cfg.paper.stopLossPct), input, 700);
       const action = String(a.keputusan).toLowerCase() === 'beli' ? 'beli' : 'tidak';
       const label = cap; // modal ditentukan jumlah wallet, bukan pendapat Haiku
       const row = db.prepare(`INSERT INTO journal (mint, symbol, name, at, voices, action, label, reason, flags, invalid, input, features, lessons, p0, mcap, peak, jalur)

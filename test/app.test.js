@@ -75,11 +75,11 @@ test('masuk bersama: 2 wallet = $50, lalu ambil untung', async () => {
   assert.equal(app.paper.view().summary.cash, 950);
   await app.hot(); await settleQueue();
   assert.equal(asked.length, 1, 'tidak dinilai dua kali');
-  prices[M] = snap(0.0016);
+  prices[M] = snap(0.0022);
   await app.hot();
   const s = app.paper.view().summary;
   assert.equal(s.closed, 1); assert.equal(s.win, 1);
-  assert.ok(Math.abs(s.equity - (950 + ((50 / (0.001 * (1.015 + 50 / 15000))) * 0.0016 * 0.985) * (1 - ((50 / (0.001 * (1.015 + 50 / 15000))) * 0.0016) / 15000))) < 1e-6);
+  assert.ok(Math.abs(s.equity - (950 + ((50 / (0.001 * (1.015 + 50 / 15000))) * 0.0022 * 0.985) * (1 - ((50 / (0.001 * (1.015 + 50 / 15000))) * 0.0022) / 15000))) < 1e-6);
   assert.equal(db.prepare('SELECT outcome o FROM journal').get().o, 'menang');
   assert.deepEqual(db.prepare('SELECT outcome o FROM entries').all().map((x) => x.o), ['menang', 'menang']);
 });
@@ -155,14 +155,14 @@ test('harga blockchain dipakai, bukan DexScreener yang tertinggal', async () => 
   assert.ok(a.app.paper.view().list[0].entry > 0.004);
   assert.equal(a.db.prepare('SELECT p0 FROM entries').get().p0, 0.004);
   await a.app.market.refresh([M]); assert.equal(a.app.paper.view().list[0].status, 'open', 'harga DexScreener tidak memicu jual');
-  chain = 0.007; await a.app.hot(); assert.equal(a.app.paper.view().list[0].status, 'closed');
+  chain = 0.0088; await a.app.hot(); assert.equal(a.app.paper.view().list[0].status, 'closed');
   // blockchain tidak terbaca: tidak masuk sama sekali
   chain = 0; const b = setup({ rules, live }); await b.app.market.refreshSol(); b.prices[M] = snap(0.001);
   b.trade(W[0], { tok: 1e5, sol: -1 }); await b.app.hot(); assert.equal(b.app.paper.view().list.length, 0);
   // koreksi data lama: uang palsu ditarik, catatan tetap ada, hanya sekali
   const before = a.app.paper.view().summary.cash; assert.ok(before > 1000);
   a.app.fixStale(); a.app.fixStale();
-  const v = a.app.paper.view(); assert.equal(v.summary.cash, 1000); assert.equal(v.summary.closed, 0); assert.equal(v.list[0].status, 'batal');
+  const v = a.app.paper.view(); assert.ok(Math.abs(v.summary.cash - 1000) < 1e-6); assert.equal(v.summary.closed, 0); assert.equal(v.list[0].status, 'batal');
 });
 
 test('membaca kolam PumpSwap', async () => {
@@ -203,6 +203,16 @@ test('pengaman: wallet yang merugikan, batas posisi, dan rugi harian', async () 
   db.exec('DELETE FROM positions');
   for (let i = 0; i < 5; i++) pos('h' + i, 'closed', 4);
   assert.match(why(), /sampai besok/);
+});
+
+test('TP 100% dan SL 80%: di antaranya tetap ditahan', async () => {
+  const rules = { auto: true, solo: { ...config.rules.solo }, bersama: { ...config.rules.bersama } };
+  for (const [tahan, tutup, why] of [[0.0019, 0.0022, 'Ambil untung +100%'], [0.0003, 0.00015, 'Potong rugi -80%']]) {
+    const { app, trade, prices } = setup({ rules }); await app.market.refreshSol(); prices[M] = snap(0.001);
+    trade(W[0], { tok: 1e5, sol: -1 }); await app.hot(); await settleQueue();
+    prices[M] = snap(tahan); await app.hot(); assert.equal(app.paper.view().list[0].status, 'open');
+    prices[M] = snap(tutup); await app.hot(); assert.equal(app.paper.view().list[0].exit_reason, why);
+  }
 });
 
 test('keluar saat setengah smart wallet menjual', async () => {

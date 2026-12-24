@@ -8,7 +8,7 @@ Jurinya hanya satu, Claude Haiku. Ia memutuskan **beli atau tidak**, lalu belaja
 2. **Aturan masuk** (`rules` di `src/config.js`): Jalur 1 ikut satu wallet ($25), Jalur 2 masuk bersama (2 wallet $50, 3+ $100). Wallet yang tampak milik satu orang dihitung satu.
 3. **Pengaman**: koin yang belum lulus dari pump.fun, likuiditasnya tipis, atau tidak bisa dijual tidak dinilai.
 4. **Mode ikut otomatis** (`rules.auto`): posisi langsung dibuka. **Haiku** menulis pendapat setuju atau tidak, dengan membaca rapor wallet, kasus mirip, dan pelajarannya. `auto: false` = Haiku kembali jadi penentu.
-5. **Paper trade** masuk otomatis. Keluar di +50%, -30%, 24 jam, atau saat setengah wallet-nya sudah menjual.
+5. **Paper trade** masuk otomatis. Keluar di +100%, -80%, 24 jam, atau saat setengah wallet-nya sudah menjual.
 6. **Belajar**: rapor wallet dihitung ulang tiap 5 menit, dan Haiku mengevaluasi dirinya tiap hari pukul 06.10 WIB.
 
 ## Halaman

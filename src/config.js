@@ -73,7 +73,7 @@ export const config = {
   paper: {
     startUsd: 1000,
     size: { lemah: 25, sedang: 50, kuat: 100 },
-    takeProfitPct: 50, stopLossPct: -30, maxHoldMs: 24 * HOUR,
+    takeProfitPct: 100, stopLossPct: -80, maxHoldMs: 24 * HOUR,
     costPct: 1.5, // biaya + slippage tiap beli dan tiap jual
     maxOpen: null, // null = tidak dibatasi; pembatasnya hanya saldo
     exitWhenLeftPct: 50, // keluar kalau >= 50% suara saat beli sudah menjual
