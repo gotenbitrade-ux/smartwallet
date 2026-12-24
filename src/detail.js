@@ -20,10 +20,12 @@ export function createDetail(db, market) {
     const rows = db.prepare(`SELECT e.*, w.name, w.status, w.image, w.x FROM entries e JOIN wallets w ON w.address = e.wallet WHERE e.mint = ? AND w.removed = 0`).all(mint);
     if (!rows.length) return null; // hanya koin yang pernah dibeli smart wallet
     let c = db.prepare('SELECT * FROM coins WHERE mint = ?').get(mint);
-    if (now - (c?.at || 0) > 12e3 && now - (lastFresh.get(mint) || 0) > 10e3) {
+    if (now - (c?.at || 0) > 4e3 && now - (lastFresh.get(mint) || 0) > 4e3) {
       if (lastFresh.size > 500) lastFresh = new Map();
       lastFresh.set(mint, now);
-      try { await market.refresh([mint]); c = db.prepare('SELECT * FROM coins WHERE mint = ?').get(mint); } catch {}
+      // Sudah punya harga: tampilkan dulu, harga baru menyusul di belakang. Belum punya: tunggu sebentar.
+      const job = market.refresh([mint]).catch(() => {});
+      if (!c) { await job; c = db.prepare('SELECT * FROM coins WHERE mint = ?').get(mint); }
     }
     const snap = parse(c?.snap, {});
     const trades = db.prepare('SELECT t.sig, t.wallet, t.side, t.ts, t.amount, t.usd, w.name, w.image FROM trades t JOIN wallets w ON w.address = t.wallet WHERE t.mint = ? AND w.removed = 0 ORDER BY t.ts DESC LIMIT 200').all(mint);

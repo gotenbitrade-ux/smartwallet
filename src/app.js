@@ -22,9 +22,10 @@ export function createApp({ cfg = base, db = openDb(cfg.dbPath), fetchImpl = fet
   // Koin ramai suara: segarkan harga, lalu tanya Haiku
   async function hot() {
     const now = Date.now();
-    const cand = signals.board(now).filter((c) => c.voices.n >= cfg.signal.minVoices);
+    const board = signals.board(now);
+    const cand = board.filter((c) => c.voices.n >= cfg.signal.minVoices);
     const open = db.prepare("SELECT mint FROM positions WHERE status = 'open'").all().map((r) => r.mint);
-    const mints = [...new Set([...open, ...cand.map((c) => c.mint)])];
+    const mints = [...new Set([...open, ...cand.map((c) => c.mint), ...board.slice(0, 90).map((c) => c.mint)])];
     if (!mints.length) return;
     await market.refresh(mints);
     for (const c of cand) {

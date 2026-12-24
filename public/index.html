@@ -24,7 +24,8 @@ h1{font-size:22px;font-weight:700;letter-spacing:-.015em;line-height:1.2;margin:
 /* baris */
 .row{border-bottom:1px solid var(--line)}.row>button,.row>a{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:center;gap:12px;padding:12px 0;min-height:74px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .row>button:focus-visible,.row>a:focus-visible,a:focus-visible,.chips button:focus-visible,.act:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:6px}
-.pic{width:46px;height:46px;border-radius:50%;flex:none;background:var(--raise);display:grid;place-items:center;font-weight:650;font-size:15px;color:var(--dim);overflow:hidden}.pic img{width:100%;height:100%;object-fit:cover}
+.pic{width:46px;height:46px;border-radius:50%;flex:none;background:var(--raise);display:grid;place-items:center;font-weight:650;font-size:15px;color:var(--dim);overflow:hidden}.pic{position:relative}.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:var(--bg);opacity:0}.pic img.ok{opacity:1}
+.tulang{height:74px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}.tulang i{width:46px;height:46px;border-radius:50%;background:var(--raise)}.tulang u{width:38%;height:14px;border-radius:5px;background:var(--raise)}
 .l{flex:1;min-width:0}.l b,.l small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.l b{font-size:17px;line-height:1.35}.r{text-align:right;flex:none}.r small,.r>span{display:block}.r>span{line-height:1.35}
 .off .pic,.off .l,.off .r{opacity:.8}
 /* kursi: empat tempat duduk, terisi foto smart wallet yang masuk */
@@ -67,9 +68,7 @@ nav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;paddi
 <main class="w"><div id="kepala"><h1 id="judul"></h1><p class="lead" id="lead"></p></div><div id="isi"></div></main>
 <script>
 const P={'/':['koin','Koin','Yang dibeli smart wallet dalam 3 jam terakhir.'],'/jurnal':['jurnal','Jurnal Haiku','Setiap keputusan beli atau tidak, beserta hasilnya.'],'/belajar':['belajar','AI learning','Apakah keputusan Haiku makin tepat?'],'/paper':['paper','Paper trade','Uang virtual yang dikelola Haiku sendiri.'],'/wallet':['wallet','Smart wallet','Siapa yang benar-benar layak diikuti.']};
-const MINT=location.pathname.match(/^\/koin\/(\w+)$/)?.[1];const [api,title,lead]=MINT?['detail','Koin','']:P[location.pathname]||P['/'];if(MINT)document.body.className='koin';const $=(i)=>document.getElementById(i);
-$('judul').textContent=title;$('lead').textContent=lead;document.title=title+' | Smart Wallet';
-document.querySelectorAll('nav a').forEach(a=>{if(a.getAttribute('href')===location.pathname)a.setAttribute('aria-current','page')});
+const $=(i)=>document.getElementById(i);let MINT,api,path,awal=/*AWAL*/null;
 const e=(s)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const n=(x,d=0)=>Number(x||0).toLocaleString('id-ID',{maximumFractionDigits:d});
 const usd=(x)=>x>=1e6?'$'+n(x/1e6,2)+'M':x>=1e3?'$'+n(x/1e3,1)+'K':'$'+n(x,0);
@@ -78,19 +77,22 @@ const ago=(t)=>{if(!t)return'–';const m=Math.max(0,(Date.now()-t)/6e4);return 
 const jam=(t)=>new Date(t).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const L={lemah:'Lemah',sedang:'Sedang',kuat:'Kuat'},O={menang:['Menang','up'],kalah:['Kalah','down'],datar:['Datar','dim']};
 const pump=(m)=>'https://pump.fun/coin/'+encodeURIComponent(m);
-const pic=(src,s)=>{const i=e((String(s||'?').trim()[0]||'?').toUpperCase());return `<span class="pic">${/^https:\/\//.test(src||'')?`<img src="${e(src.replace(/width=\d+&height=\d+/,'width=128&height=128'))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-i="${i}">`:i}</span>`};
-document.addEventListener('error',ev=>{const t=ev.target;if(t.tagName==='IMG')t.replaceWith(t.dataset.i||'')},true);
+// Logo yang sudah termuat tidak pernah dimuat ulang; huruf depan tampil selama menunggu
+const siap=new Set(),rusak=new Set();
+const pic=(src,s)=>{const i=e((String(s||'?').trim()[0]||'?').toUpperCase()),u=/^https:\/\//.test(src||'')?src.replace(/width=\d+&height=\d+/,'width=128&height=128'):'';return `<span class="pic">${i}${u&&!rusak.has(u)?`<img src="${e(u)}" alt="" decoding="async" referrerpolicy="no-referrer"${siap.has(u)?' class="ok"':''}>`:''}</span>`};
+document.addEventListener('load',ev=>{const t=ev.target;if(t.tagName==='IMG'){siap.add(t.getAttribute('src'));t.classList.add('ok')}},true);
+document.addEventListener('error',ev=>{const t=ev.target;if(t.tagName==='IMG'){rusak.add(t.getAttribute('src'));t.remove()}},true);
 const hue=(s)=>{let h=7;for(const c of String(s||''))h=(h*31+c.charCodeAt(0))%360;return h};
 const ava=(src,s)=>src?pic(src,s):`<span class="pic" style="background:hsl(${hue(s)} 48% 30%);color:hsl(${hue(s)} 85% 88%)">${e((String(s||'?').trim()[0]||'?').toUpperCase())}</span>`;
 const seat=(vs)=>`<span class="seat" aria-label="${vs.length} smart wallet">${vs.slice(0,4).map(v=>ava(v.image,v.name)).join('')}${'<i></i>'.repeat(Math.max(0,4-vs.length))}</span>`;
 const act=(a,l)=>`<span class="tag ${a}">${a==='beli'?'Beli, '+L[l].toLowerCase():'Tidak beli'}</span>`;
 const open=new Set();let filt='',data;
-const row=(id,head,det,off)=>{const o=open.has(String(id));return `<article class="row ${off?'off':''}"><button aria-expanded="${o}" data-o="${e(id)}">${head}</button>${o?`<div class="det">${det()}</div>`:''}</article>`};
+const row=(id,head,det,off)=>{const o=open.has(String(id));return `<article data-key="${e(id)}" class="row ${off?'off':''}"><button aria-expanded="${o}" data-o="${e(id)}">${head}</button>${o?`<div class="det">${det()}</div>`:''}</article>`};
 const figs=(a)=>`<div class="figs" style="--n:${a.length===4?2:a.length}">${a.map(([k,v,s])=>`<div><small>${k}</small><b>${v}</b>${s?`<small>${s}</small>`:''}</div>`).join('')}</div>`;
 const chips=(a)=>`<div class="chips">${a.map(([k,t])=>`<button data-f="${k}" aria-pressed="${filt===k}">${t}</button>`).join('')}</div>`;
 const empty=(t)=>`<p class="empty">${t}</p>`;
 function coin(c){const h=c.haiku,last=Math.max(...c.voices.map(v=>v.at)),vs=c.voices.filter(v=>!v.skip);
- return `<article class="row ${!c.n||c.blocked?'off':''}"><a href="/koin/${e(c.mint)}">${pic(c.image,c.symbol)}<span class="l"><b>${e(c.symbol||c.mint.slice(0,6))}</b><small>${c.mcap?usd(c.mcap):'belum ada harga'}${c.pc1h!=null?` <span class="${cl(c.pc1h)}">${sg(c.pc1h,x=>n(x,1)+'%')}</span>`:''}</small></span><span class="r"><span>${h?act(h.action,h.label):seat(vs.length?vs:c.voices.slice(0,4))}</span><small>${c.n>1||h?c.n+' wallet, ':''}${ago(last)}</small></span></a></article>`}
+ return `<article data-key="${e(c.mint)}" class="row ${!c.n||c.blocked?'off':''}"><a href="/koin/${e(c.mint)}">${pic(c.image,c.symbol)}<span class="l"><b>${e(c.symbol||c.mint.slice(0,6))}</b><small>${c.mcap?usd(c.mcap):'belum ada harga'}${c.pc1h!=null?` <span class="${cl(c.pc1h)}">${sg(c.pc1h,x=>n(x,1)+'%')}</span>`:''}</small></span><span class="r"><span>${h?act(h.action,h.label):seat(vs.length?vs:c.voices.slice(0,4))}</span><small>${c.n>1||h?c.n+' wallet, ':''}${ago(last)}</small></span></a></article>`}
 const V={
 koin(d){const cs=d.coins.filter(c=>c.voices.some(v=>v.skip!=='terlalu ramai')),s=d.status;
  const sec=(t,a,none)=>a.length||none?`<h2>${t}<span>${a.length}</span></h2>${a.length?a.map(c=>coin(c,d)).join(''):empty(none)}`:'';
@@ -120,22 +122,22 @@ wallet(d){const c=d.core,T={inti:'Inti',cadangan:'Cadangan',ramai:'Terlalu ramai
  `<h2>Syarat naik ke Inti</h2><table><tr><td>Koin yang ada hasilnya, ${c.days} hari</td><td>minimal ${c.minCoins}</td></tr><tr><td>Naik 50% sebelum turun 30%</td><td>minimal ${Math.round(c.minWinRate*100)}%</td></tr><tr><td>Untungnya</td><td>bukan dari satu koin saja</td></tr><tr><td>Menahan koin</td><td>minimal ${c.minHoldMs/6e4} menit</td></tr></table>`}
 };
 const X='<svg viewBox="0 0 24 24"><path d="M18.200 2.5h3.300l-7.200 8.200L22.800 21.5h-6.600l-5.200-6.800-5.900 6.800H1.800l7.700-8.800L1.300 2.5h6.800l4.700 6.200zm-1.200 17h1.800L7.100 4.400H5.100z"/></svg>';
-let tab='wallet',seg=null,tf=null,G=null;
+let tab='wallet',seg=null,tf=null,G=null,sentuh=false;
 const TFS=[['1j','1 jam',36e5],['6j','6 jam',216e5],['1h','1 hari',864e5],['1m','1 minggu',6048e5]];
 const money=(x)=>x==null?'–':'$'+n(x,Math.abs(x)<1000?2:0);
 V.detail=(d)=>{const c=d.coin,ws=d.wallets,op=ws.filter(w=>!w.closed),cd=ws.filter(w=>w.closed);if(seg==null)seg=op.length?'buka':'tutup';const list=seg==='buka'?op:cd;
  const known=list.filter(w=>w.pnl!=null),tot=known.reduce((a,w)=>a+w.pnl,0),k=c.price&&c.mcap?c.mcap/c.price:0;const ch=c.pc24h??c.pc1h;
- const sw=(w)=>`<div class="sw">${ava(w.image,w.name)}<span class="l"><b><span>${e(w.name)}</span>${w.x?`<a class="xl" href="https://x.com/${e(w.x)}" target="_blank" rel="noopener" aria-label="Akun X ${e(w.name)}">${X}</a>`:''}<span class="tag ${w.closed?'jual':w.soldPct>=1?'jual':'pegang'}">${w.closed?'Keluar':w.soldPct>=1?'Jual '+Math.round(w.soldPct)+'%':'Pegang'}</span></b><small>${w.usdIn?`Beli ${money(w.usdIn)}${w.avg&&k?' di MC '+usd(w.avg*k):''}`:'Nilai beli tidak terbaca'}</small><small>${ago(w.first)}</small></span><span class="r"><b>${money(w.closed?w.usdOut:w.value)}</b><small class="${w.pnl==null?'':cl(w.pnl)}">${w.pnl==null?'PnL –':sg(w.pnl,money)}</small><small class="${w.pnl==null?'':cl(w.pnl)}">${w.pnl==null?'':sg(w.pnlPct,x=>n(x,1)+'%')}</small></span></div>`;
+ const sw=(w)=>`<div class="sw" data-key="${e(w.wallet)}">${ava(w.image,w.name)}<span class="l"><b><span>${e(w.name)}</span>${w.x?`<a class="xl" href="https://x.com/${e(w.x)}" target="_blank" rel="noopener" aria-label="Akun X ${e(w.name)}">${X}</a>`:''}<span class="tag ${w.closed?'jual':w.soldPct>=1?'jual':'pegang'}">${w.closed?'Keluar':w.soldPct>=1?'Jual '+Math.round(w.soldPct)+'%':'Pegang'}</span></b><small>${w.usdIn?`Beli ${money(w.usdIn)}${w.avg&&k?' di MC '+usd(w.avg*k):''}`:'Nilai beli tidak terbaca'}</small><small>${ago(w.first)}</small></span><span class="r"><b>${money(w.closed?w.usdOut:w.value)}</b><small class="${w.pnl==null?'':cl(w.pnl)}">${w.pnl==null?'PnL –':sg(w.pnl,money)}</small><small class="${w.pnl==null?'':cl(w.pnl)}">${w.pnl==null?'':sg(w.pnlPct,x=>n(x,1)+'%')}</small></span></div>`;
  const T={wallet:()=>`<div class="atas"><span class="dim">${known.length?`PnL gabungan <b class="${cl(tot)}">${sg(tot,money)}</b>`:''}</span><span class="seg"><button data-s="buka" aria-pressed="${seg==='buka'}">Pegang ${op.length}</button><button data-s="tutup" aria-pressed="${seg==='tutup'}">Keluar ${cd.length}</button></span></div>${list.map(sw).join('')||empty(seg==='buka'?'Semua smart wallet sudah keluar dari koin ini.':'Belum ada yang keluar.')}`,
  haiku:()=>d.haiku.length?d.haiku.map(j=>`<div class="say" style="margin-top:16px">${act(j.action,j.label)}<p style="margin-top:8px">${e(j.reason)}</p>${j.flags.length?`<ul>${j.flags.map(x=>`<li>${e(x)}</li>`).join('')}</ul>`:''}<small>${jam(j.at)}, saat ${j.voices} wallet masuk${j.outcome&&O[j.outcome]?`. Hasil: ${O[j.outcome][0].toLowerCase()}`:''}</small></div>`).join(''):empty(d.status.haiku==='aktif'?'Belum dinilai. Haiku menilai mulai dari 2 smart wallet.':'Haiku belum aktif.'),
- riwayat:()=>d.trades.map(t=>`<div class="sw">${ava(t.image,t.name)}<span class="l"><b><span>${e(t.name)}</span><span class="tag ${t.side==='beli'?'pegang':'jual'}">${t.side==='beli'?'Beli':'Jual'}</span></b><small>${jam(t.ts)}${t.usd&&t.amount&&k?', MC '+usd(t.usd/t.amount*k):''}</small></span><span class="r"><b>${money(t.usd)}</b><small><a href="https://solscan.io/tx/${e(t.sig)}" target="_blank" rel="noopener">Bukti</a></small></span></div>`).join(''),
+ riwayat:()=>d.trades.map(t=>`<div class="sw" data-key="${e(t.sig+t.wallet)}">${ava(t.image,t.name)}<span class="l"><b><span>${e(t.name)}</span><span class="tag ${t.side==='beli'?'pegang':'jual'}">${t.side==='beli'?'Beli':'Jual'}</span></b><small>${jam(t.ts)}${t.usd&&t.amount&&k?', MC '+usd(t.usd/t.amount*k):''}</small></span><span class="r"><b>${money(t.usd)}</b><small><a href="https://solscan.io/tx/${e(t.sig)}" target="_blank" rel="noopener">Bukti</a></small></span></div>`).join(''),
  info:()=>`<table style="margin-top:14px">${[['Nama',e(c.name)],['Market cap',c.mcap?usd(c.mcap):'–'],['Likuiditas',c.liq?usd(c.liq):'–'],['Volume 24 jam',c.vol24?usd(c.vol24):'–'],['Perubahan 1 jam',c.pc1h==null?'–':`<span class="${cl(c.pc1h)}">${sg(c.pc1h,x=>n(x,1)+'%')}</span>`],['Status',c.dex==='pumpswap'?'Sudah lulus':'Belum lulus dari pump.fun'],['Dibuat',c.born?ago(c.born):'–']].map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table><p class="dim" style="margin-top:14px;overflow-wrap:anywhere">${e(c.mint)}</p><div class="links"><button class="act" data-c="${e(c.mint)}">Salin alamat</button>${[['X',c.x],['Situs',c.web],['Telegram',c.tg]].filter(l=>/^https?:\/\//.test(l[1])).map(l=>`<a href="${e(l[1])}" target="_blank" rel="noopener nofollow">${l[0]}</a>`).join('')}</div>`};
  return `<button class="balik" data-b aria-label="Kembali"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="ck">${pic(c.image,c.symbol)}<span class="l"><b>${e(c.symbol||c.mint.slice(0,6))}</b><small>${e(c.name)}</small></span><span class="r"><b>${c.mcap?usd(c.mcap):'–'}</b><small class="${ch==null?'':cl(ch)}">${ch==null?'market cap':sg(ch,x=>n(x,1)+'%')+(c.pc24h!=null?' 24 jam':' 1 jam')}</small></span></div>
- <div id="graf"></div><div class="baca" id="baca"></div><div class="tf">${TFS.map(([k,t])=>`<button data-t="${k}" aria-pressed="${tf===k}">${t}</button>`).join('')}</div>
- <div class="tabs" role="tablist">${[['wallet',`Wallet (${ws.length})`],['haiku','Haiku'],['riwayat','Riwayat'],['info','Info']].map(([k,t])=>`<button role="tab" data-k="${k}" aria-selected="${tab===k}">${t}</button>`).join('')}</div>${T[tab]()}
+ <div id="graf" data-diam></div><div class="baca" id="baca" data-diam></div><div class="tf">${TFS.map(([k,t])=>`<button data-t="${k}" aria-pressed="${tf===k}">${t}</button>`).join('')}</div>
+ <div class="tabs" role="tablist">${[['wallet',`Wallet (${ws.length})`],['haiku','Haiku'],['riwayat','Riwayat'],['info','Info']].map(([k,t])=>`<button role="tab" data-k="${k}" aria-selected="${tab===k}">${t}</button>`).join('')}</div>${d.sebagian?tulang(3):T[tab]()}
  <div class="kaki"><div><a href="${pump(c.mint)}" target="_blank" rel="noopener">Buka di pump.fun</a>${/^https:\/\//.test(c.url)?`<a href="${e(c.url)}" target="_blank" rel="noopener">DexScreener</a>`:''}</div></div>`};
 // Grafik lilin dalam market cap, dengan foto smart wallet di titik mereka beli (biru) dan jual (jingga)
-function graf(){const el=$('graf');if(!el)return;const c=data.coin,cs=G?.candles||[];if(!G)return void(el.innerHTML='<div class="kosong">Memuat grafik…</div>');
+function graf(){const el=$('graf');if(!el||sentuh)return;const c=data.coin,cs=G?.candles||[];if(!G)return void(el.innerHTML='<div class="kosong">Memuat grafik…</div>');
  if(cs.length<2)return void(el.innerHTML=`<div class="kosong">${G.busy?'Grafik sedang sibuk. Dicoba lagi sebentar lagi.':'Belum cukup transaksi di rentang ini.'}</div>`);
  const W=el.clientWidth,H=250,R=58,B=24,Tp=26,k=c.price&&c.mcap?c.mcap/c.price:1,now=Date.now()/1e3,t1=Math.max(now,cs.at(-1)[0]+G.step),t0=Math.max(cs[0][0],t1-TFS.find(x=>x[0]===tf)[2]/1e3);
  const v=cs.filter(q=>q[0]>=t0),cp=c.price?[c.price]:[],hi0=Math.max(...cp,...v.map(q=>q[2])),lo0=Math.min(...cp,...v.map(q=>q[3])),pad=(hi0-lo0||hi0*.1)*.06,hi=hi0+pad,lo=Math.max(0,lo0-pad);
@@ -147,16 +149,45 @@ function graf(){const el=$('graf');if(!el)return;const c=data.coin,cs=G?.candles
   return `<g><title>${e(t.name)} ${t.side} ${money(t.usd)}</title><clipPath id="m${i}"><circle cx="${m}" cy="${cy}" r="9"/></clipPath><circle cx="${m}" cy="${cy}" r="10.5" fill="${buy?'var(--blue)':'var(--down)'}"/><circle cx="${m}" cy="${cy}" r="9" fill="hsl(${hue(t.name)} 48% 30%)"/><text x="${m}" y="${cy+4}" text-anchor="middle" style="font-size:11px;fill:var(--ink);font-weight:650">${e((t.name||'?')[0].toUpperCase())}</text>${t.image?`<image href="${e(t.image)}" x="${m-9}" y="${cy-9}" width="18" height="18" clip-path="url(#m${i})" preserveAspectRatio="xMidYMid slice"/>`:''}</g>`}).join('');
  const py=c.price?Math.max(8,Math.min(H-B,y(c.price))):null,last=py==null?'':`<line x1="0" x2="${W-R}" y1="${py}" y2="${py}" stroke="var(--blue)" stroke-dasharray="4 4"/><rect x="${W-R+1}" y="${py-10}" width="${R-5}" height="20" rx="5" fill="#3d5af0"/><text x="${W-10}" y="${py+4}" text-anchor="end" style="fill:#fff;font-weight:600">${usd(c.mcap)}</text>`;
  el.innerHTML=`<svg role="img" aria-label="Grafik market cap ${e(c.symbol)}">${grid}${tl}${lil}${last}${mk}<line id="gs" y1="0" y2="${H-B}" stroke="var(--dim)" stroke-width="1" visibility="hidden"/></svg>`;
- el.onpointermove=el.onpointerdown=(ev)=>{const px=ev.clientX-el.getBoundingClientRect().left;const q=v.reduce((a,b)=>Math.abs(x(b[0]+G.step/2)-px)<Math.abs(x(a[0]+G.step/2)-px)?b:a);const m=x(q[0]+G.step/2),l=$('gs');l.setAttribute('x1',m);l.setAttribute('x2',m);l.setAttribute('visibility','visible');$('baca').textContent=`${jam(q[0]*1e3)}  buka ${usd(q[1]*k)}  tinggi ${usd(q[2]*k)}  rendah ${usd(q[3]*k)}  tutup ${usd(q[4]*k)}`};
- el.onpointerleave=el.onpointercancel=()=>{$('gs')?.setAttribute('visibility','hidden');$('baca').textContent=''}}
-async function muatGraf(){const mine=tf;try{const g=await fetch(`/api/grafik?mint=${MINT}&tf=${tf}`).then(r=>r.json());if(mine===tf){G=g;graf()}}catch{if(!G){G={candles:[],busy:true};graf()}}}
+ el.onpointermove=el.onpointerdown=(ev)=>{sentuh=true;const px=ev.clientX-el.getBoundingClientRect().left;const q=v.reduce((a,b)=>Math.abs(x(b[0]+G.step/2)-px)<Math.abs(x(a[0]+G.step/2)-px)?b:a);const m=x(q[0]+G.step/2),l=$('gs');l.setAttribute('x1',m);l.setAttribute('x2',m);l.setAttribute('visibility','visible');$('baca').textContent=`${jam(q[0]*1e3)}  buka ${usd(q[1]*k)}  tinggi ${usd(q[2]*k)}  rendah ${usd(q[3]*k)}  tutup ${usd(q[4]*k)}`};
+ el.onpointerleave=el.onpointercancel=()=>{sentuh=false;$('gs')?.setAttribute('visibility','hidden');$('baca').textContent=''}}
+const grafik=new Map();
+async function muatGraf(){const m=MINT,t=tf,k=m+t;if(grafik.has(k)){G=grafik.get(k);graf()}try{const g=await fetch(`/api/grafik?mint=${m}&tf=${t}`).then(r=>r.json());if(g.candles?.length)grafik.set(k,g);if(m===MINT&&t===tf){G=g.candles?.length?g:grafik.get(k)||g;graf()}}catch{if(m===MINT&&!G){G={candles:[],busy:true};graf()}}}
+const tulang=(k)=>'<div class="tulang"><i></i><u></u></div>'.repeat(k);
+const balik='<button class="balik" data-b aria-label="Kembali"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>';
+// Hanya bagian yang berubah yang diganti; foto, posisi gulir, dan fokus tetap di tempatnya
+const kunci=(x)=>x.nodeType===1?x.getAttribute('data-key'):null;
+function samakan(o,b){if(o.nodeType!==b.nodeType||o.nodeName!==b.nodeName)return o.replaceWith(b);if(o.nodeType!==1){if(o.data!==b.data)o.data=b.data;return}if(o.isEqualNode(b))return;
+ for(const a of [...o.attributes])if(!b.hasAttribute(a.name))o.removeAttribute(a.name);for(const a of b.attributes)if(o.getAttribute(a.name)!==a.value)o.setAttribute(a.name,a.value);if(!b.hasAttribute('data-diam'))anak(o,b)}
+function anak(o,b){const km=new Map();for(const c of o.children){const k=kunci(c);if(k)km.set(k,c)}let cur=o.firstChild;const pakai=new Set();
+ for(const c of [...b.childNodes]){const k=kunci(c);while(cur&&pakai.has(cur))cur=cur.nextSibling;const m=k?km.get(k):cur&&!kunci(cur)&&cur.nodeName===c.nodeName?cur:null;
+  if(m&&!pakai.has(m)){pakai.add(m);if(m===cur)cur=cur.nextSibling;else o.insertBefore(m,cur);samakan(m,c)}else{o.insertBefore(c,cur);pakai.add(c)}}
+ for(const c of [...o.childNodes])if(!pakai.has(c))c.remove()}
+function isi(h){const t=document.createElement('template');t.innerHTML='<div id="isi">'+h+'</div>';samakan($('isi'),t.content.firstChild)}
 function live(c,t){$('live').className='live '+c;$('live').textContent=t}
-function draw(){const h=data.status.haiku;live(h,{aktif:'Haiku aktif',mati:'Haiku belum aktif',batas:'Haiku istirahat'}[h]);const f=document.activeElement?.dataset?.o;if(MINT){document.title=(data.coin.symbol||'Koin')+' | Smart Wallet';if(!tf){tf=data.coin.born&&Date.now()-data.coin.born<216e5?'6j':'1h';muatGraf()}}$('isi').innerHTML=V[api](data);if(MINT)graf();if(f)document.querySelector(`[data-o="${CSS.escape(f)}"]`)?.focus({preventScroll:true})}
-async function load(){try{const r=await fetch('/api/'+api+(MINT?'?mint='+MINT:''));if(r.status===404){$('isi').innerHTML='<button class="balik" data-b aria-label="Kembali"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>'+empty('Koin ini belum pernah dibeli smart wallet yang dipantau.');return}if(!r.ok)throw 0;data=await r.json()}catch{return live('putus','Server tidak terjangkau')}draw()}
+function draw(){if(!data)return;const h=data.status?.haiku;if(h)live(h,{aktif:'Haiku aktif',mati:'Haiku belum aktif',batas:'Haiku istirahat'}[h]);
+ if(MINT){document.title=(data.coin.symbol||'Koin')+' | Smart Wallet';if(!tf){tf=data.coin.born&&Date.now()-data.coin.born<216e5?'6j':'1h';muatGraf()}}isi(V[api](data));if(MINT)graf()}
+const simpan=new Map(),jalan=new Map(),gulir=new Map();let langkah=0;
+const alamat=(p)=>{const m=p.match(/^\/koin\/(\w+)$/)?.[1];return m?'/api/detail?mint='+m:'/api/'+(P[p]||P['/'])[0]};
+// Satu permintaan per halaman pada satu waktu; hasilnya disimpan supaya buka lagi terasa langsung
+function ambil(p){if(jalan.has(p))return jalan.get(p);const j=fetch(alamat(p)).then(async r=>{if(r.status===404)return null;if(!r.ok)throw 0;const d=await r.json();simpan.set(p,d);if(simpan.size>40)simpan.delete(simpan.keys().next().value);return d}).finally(()=>jalan.delete(p));jalan.set(p,j);return j}
+async function load(){const p=path;try{const d=await ambil(p);if(p!==path)return;if(!d)return isi(balik+empty('Koin ini belum pernah dibeli smart wallet yang dipantau.'));data=d;draw()}catch{if(p===path)live('putus','Server tidak terjangkau')}}
+// Dari daftar sudah diketahui nama, logo, dan harganya: tampilkan itu dulu
+function sketsa(m){const c=simpan.get('/')?.coins.find(c=>c.mint===m);return c&&{sebagian:true,status:simpan.get('/').status,coin:{...c,price:null},wallets:c.voices.map(v=>({closed:v.soldPct>=99})),trades:[],haiku:[]}}
+function buka(p,y=0){path=p;MINT=p.match(/^\/koin\/(\w+)$/)?.[1];const [a,t,l]=MINT?['detail','Koin','']:P[p]||P['/'];api=a;filt='';open.clear();tab='wallet';seg=tf=G=null;sentuh=false;
+ document.body.className=MINT?'koin':'';$('judul').textContent=t;$('lead').textContent=l;document.title=t+' | Smart Wallet';document.querySelectorAll('nav a').forEach(x=>x.getAttribute('href')===p?x.setAttribute('aria-current','page'):x.removeAttribute('aria-current'));
+ $('isi').replaceChildren();data=awal||simpan.get(p)||(MINT?sketsa(MINT):null);const baru=awal;if(awal){simpan.set(p,awal);awal=null}
+ if(data){if(data.sebagian)seg='buka';draw();if(data.sebagian)seg=null}else isi((MINT?balik:'')+tulang(6));scrollTo(0,y);if(!baru)load()}
+const dalam=(t)=>{const a=t.closest?.('a[href^="/"]');return a&&a.getAttribute('href')!=='/unduh'?a.getAttribute('href'):null};
+document.addEventListener('click',ev=>{const h=dalam(ev.target);if(!h||ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.button)return;ev.preventDefault();if(h===path)return scrollTo({top:0,behavior:'smooth'});gulir.set(path,scrollY);langkah++;history.pushState({n:langkah},'',h);buka(h)});
+document.addEventListener('pointerdown',ev=>{const h=dalam(ev.target);if(h&&h!==path)ambil(h).catch(()=>{})});
+history.scrollRestoration='manual';addEventListener('popstate',ev=>{gulir.set(path,scrollY);langkah=ev.state?.n||0;buka(location.pathname,gulir.get(location.pathname)||0)});
 $('isi').onclick=async(ev)=>{const b=ev.target.closest('button');if(!b)return;const s=b.dataset;
- if(s.b!=null)return document.referrer.startsWith(location.origin)?history.back():location.assign('/');if(s.k){tab=s.k;return draw()}if(s.s){seg=s.s;return draw()}if(s.t){tf=s.t;G=null;draw();return muatGraf()}if(s.c){try{await navigator.clipboard.writeText(s.c);b.textContent='Tersalin'}catch{b.textContent='Gagal menyalin'}return}
+ if(s.b!=null){if(langkah>0)return history.back();history.replaceState({n:0},'','/');return buka('/')}if(s.k){tab=s.k;return draw()}if(s.s){seg=s.s;return draw()}if(s.t){tf=s.t;G=grafik.get(MINT+tf)||null;sentuh=false;draw();return muatGraf()}if(s.c){try{await navigator.clipboard.writeText(s.c);b.textContent='Tersalin'}catch{b.textContent='Gagal menyalin'}return}
  if(s.o!=null){open.has(s.o)?open.delete(s.o):open.add(s.o);return draw()}if(s.f!=null){filt=s.f;return draw()}
  const pin=prompt('PIN untuk '+(s.a==='hapus-wallet'?'menghapus wallet':'membuang pelajaran'));if(!pin)return;
  const r=await fetch('/api/ubah',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({aksi:s.a,id:s.id,pin})}).then(x=>x.json()).catch(()=>({error:'Gagal terhubung.'}));r.error?alert(r.error):load()};
-load();setInterval(()=>{if(!document.hidden)load()},MINT?10000:15000);if(MINT){setInterval(()=>{if(!document.hidden&&tf)muatGraf()},30000);addEventListener('resize',()=>data&&graf())}
+langkah=history.state?.n||0;buka(P[location.pathname]||/^\/koin\//.test(location.pathname)?location.pathname:'/');
+setInterval(()=>{if(!document.hidden)load()},5000);setInterval(()=>{if(!document.hidden&&MINT&&tf)muatGraf()},30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});addEventListener('resize',()=>{sentuh=false;if(MINT&&data)graf()});
 </script></body></html>

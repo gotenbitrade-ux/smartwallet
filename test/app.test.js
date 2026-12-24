@@ -206,6 +206,9 @@ test('web: semua halaman jalan, tombol ubah butuh PIN', async () => {
   const { app, db } = setup();
   const srv = createWeb(app).listen(0); const u = 'http://127.0.0.1:' + srv.address().port;
   for (const p of ['/', '/jurnal', '/belajar', '/paper', '/wallet', '/unduh', '/api/koin', '/api/jurnal', '/api/belajar', '/api/paper', '/api/wallet']) assert.equal((await fetch(u + p)).status, 200, p);
+  const h = await (await fetch(u + '/')).text();
+  assert.match(h, /awal=\{"status"/, 'halaman membawa datanya sendiri');
+  assert.equal((await fetch(u + '/')).headers.get('content-encoding'), 'gzip');
   const post = (pin) => fetch(u + '/api/ubah', { method: 'POST', body: JSON.stringify({ aksi: 'hapus-wallet', id: W[0], pin }) });
   assert.equal((await post('0000')).status, 403);
   assert.equal((await post('1234')).status, 200);

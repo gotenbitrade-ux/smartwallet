@@ -1,13 +1,15 @@
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { timingSafeEqual } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { parse } from './db.js';
 
 const PAGES = new Set(['/', '/wallet', '/jurnal', '/belajar', '/paper']);
 
 export function createWeb(app) {
   const { cfg, db, wallets, signals, paper, rpc, haiku, detail, chart } = app;
-  const html = readFileSync(new URL('../public/index.html', import.meta.url));
+  const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  const API = { '/': 'koin', '/wallet': 'wallet', '/jurnal': 'jurnal', '/belajar': 'belajar', '/paper': 'paper' };
   const font = readFileSync(new URL('../public/huruf.woff2', import.meta.url));
   let fails = [];
 
@@ -38,9 +40,17 @@ export function createWeb(app) {
     return ok;
   }
   const send = (res, code, body, type = 'application/json; charset=utf-8', extra = {}) => {
-    res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...extra });
-    res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+    let out = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
+    const head = { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...extra };
+    if (typeof out === 'string' && out.length > 1024 && /\bgzip\b/.test(res.req?.headers['accept-encoding'] || '')) { out = gzipSync(out, { level: 5 }); head['content-encoding'] = 'gzip'; head.vary = 'accept-encoding'; }
+    res.writeHead(code, head);
+    res.end(out);
   };
+  // Hasil tiap tampilan dipakai bersama selama 2 detik, supaya banyak permintaan tidak menghitung ulang
+  const memo = new Map();
+  const view = (k) => { const h = memo.get(k); if (h && Date.now() - h.at < 2000) return h.v; const v = { status: status(), ...views[k]() }; memo.set(k, { at: Date.now(), v }); return v; };
+  // Halaman dikirim sekaligus dengan datanya, jadi langsung terisi tanpa permintaan kedua
+  const page = (data) => html.replace('/*AWAL*/null', () => (data ? JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, '') : 'null'));
   async function readBody(req) {
     let s = '';
     for await (const c of req) { s += c; if (s.length > 1e4) throw new Error('terlalu besar'); }
@@ -51,7 +61,9 @@ export function createWeb(app) {
     try {
       const { pathname, searchParams } = new URL(req.url, 'http://x');
       if (req.method === 'GET') {
-        if (PAGES.has(pathname) || /^\/koin\/[1-9A-HJ-NP-Za-km-z]{3,50}$/.test(pathname)) return send(res, 200, html, 'text/html; charset=utf-8');
+        if (PAGES.has(pathname)) return send(res, 200, page(view(API[pathname])), 'text/html; charset=utf-8');
+        const mint = pathname.match(/^\/koin\/([1-9A-HJ-NP-Za-km-z]{3,50})$/)?.[1];
+        if (mint) { const d = await detail(mint); return send(res, 200, page(d && { status: status(), ...d }), 'text/html; charset=utf-8'); }
         if (pathname === '/huruf.woff2') return send(res, 200, font, 'font/woff2', { 'cache-control': 'public, max-age=31536000, immutable' });
         if (pathname === '/sehat') return send(res, 200, 'ok', 'text/plain');
         if (pathname === '/api/detail') {
@@ -63,7 +75,7 @@ export function createWeb(app) {
           return g ? send(res, 200, g) : send(res, 400, { error: 'Rentang tidak dikenal.' });
         }
         const v = pathname.match(/^\/api\/(\w+)$/)?.[1];
-        if (v && Object.hasOwn(views, v)) return send(res, 200, { status: status(), ...views[v]() });
+        if (v && Object.hasOwn(views, v)) return send(res, 200, view(v));
         if (pathname === '/unduh') {
           const all = Object.fromEntries(['wallets', 'entries', 'journal', 'lessons', 'reports', 'positions'].map((t) => [t, db.prepare(`SELECT * FROM ${t}`).all()]));
           return send(res, 200, all, undefined, { 'content-disposition': 'attachment; filename="smartwallet-data.json"' });
@@ -71,6 +83,7 @@ export function createWeb(app) {
       }
       if (req.method === 'POST' && pathname === '/api/ubah') {
         const b = await readBody(req);
+        memo.clear();
         if (!pinOk(b.pin)) return send(res, 403, { error: cfg.adminPin ? 'PIN salah.' : 'ADMIN_PIN belum dipasang di server.' });
         if (b.aksi === 'hapus-wallet') return send(res, 200, { ok: wallets.remove(String(b.id || '')) });
         if (b.aksi === 'buang-pelajaran') return send(res, 200, { ok: db.prepare("UPDATE lessons SET status = 'dibuang', note = 'Dibuang pemilik' WHERE id = ?").run(Number(b.id) || 0).changes > 0 });
